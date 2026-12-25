@@ -16,14 +16,27 @@
 <label class="drop" id="drop"><input type="file" id="file" accept="video/*"><b>Pilih video</b><span id="info">atau seret ke sini</span></label>
 <div id="work" hidden>
 <video id="video" controls playsinline muted preload="auto"></video>
+<button id="del" class="danger">Hapus video / ganti</button>
 <nav><button data-tab="c" class="on">Kompres</button><button data-tab="s">Screenshot</button></nav>
 
 <section id="tab-c">
+<fieldset id="opts">
+<h2>Potong durasi</h2>
+<label>Mulai: <output id="t0"></output><input type="range" id="start" min="0" step="0.1"></label>
+<label>Selesai: <output id="t1"></output><input type="range" id="end" min="0" step="0.1"></label>
+<div class="chips"><button id="setStart">Mulai di posisi ini</button><button id="setEnd">Selesai di posisi ini</button></div>
+<div class="chips" id="lens"><button data-len="0">Semua</button><button data-len="15">15 dtk</button><button data-len="30">30 dtk</button><button data-len="60">1 mnt</button><button data-len="90">1,5 mnt</button><button data-len="180">3 mnt</button></div>
+<p class="note" id="range"></p>
+<button id="play">Putar bagian terpilih</button>
+<h2>Template</h2>
+<div id="presets"></div>
+<h2>Atur manual</h2>
 <label>Ukuran target (MB)<input type="number" id="mb" min="0.2" step="0.1" value="8"></label>
 <div class="chips" id="chips"><button data-mb="5">5 MB</button><button data-mb="8">8 MB</button><button data-mb="16">16 MB</button><button data-mb="25">25 MB</button><button data-mb="50">50 MB</button></div>
 <label>Resolusi<select id="res"><option value="auto">Otomatis (disarankan)</option><option value="0">Asli</option><option value="1080">1080p</option><option value="720">720p</option><option value="480">480p</option><option value="360">360p</option></select></label>
 <label class="row"><input type="checkbox" id="mute"> Hapus suara</label>
 <p class="note" id="hint"></p>
+</fieldset>
 <button class="main" id="go">Kompres video</button>
 <button id="stop" hidden>Batalkan</button>
 <progress id="bar" max="1" value="0" hidden></progress>
