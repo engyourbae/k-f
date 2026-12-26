@@ -2,6 +2,31 @@ import {Input,ALL_FORMATS,BlobSource,Output,Mp4OutputFormat,BufferTarget,Convers
 
 const $ = id => document.getElementById(id);
 const video = $('video');
+// Penyimpanan: data tetap ada setelah halaman di-refresh
+const db = new Promise((res,rej) => { const r = indexedDB.open('kecilin',1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+async function store(mode, fn){
+  const d = await db;
+  return new Promise((res,rej) => { const t = d.transaction('kv',mode), q = fn(t.objectStore('kv')); t.oncomplete = () => res(q.result); t.onerror = t.onabort = () => rej(t.error); });
+}
+const put = (k,v) => store('readwrite', s => s.put(v,k)).catch(() => ask('Tidak tersimpan', 'Memori perangkat tidak cukup, data ini akan hilang saat di-refresh.'));
+const get = k => store('readonly', s => s.get(k)).catch(() => undefined);
+const drop = k => store('readwrite', s => s.delete(k)).catch(() => {});
+const saveSet = () => { if(meta) put('set', {...cut(), preset, mb:$('mb').value, res:$('res').value, mute:$('mute').checked}); };
+function showResult(r){
+  URL.revokeObjectURL(outUrl); outUrl = URL.createObjectURL(r.blob);
+  $('out').src = $('dl').href = outUrl; $('dl').download = r.name;
+  $('before').textContent = size(r.before); $('after').textContent = size(r.blob.size);
+  $('result').hidden = false;
+}
+// Popup buatan sendiri
+function ask(title, msg = '', {cancel, img, yes = 'Oke'} = {}){
+  const d = $('pop');
+  if(d.open) d.close();
+  $('popT').textContent = title; $('popM').textContent = msg; $('popYes').textContent = yes;
+  $('popNo').hidden = !cancel; $('popI').hidden = !img; if(img) $('popI').src = img;
+  d.returnValue = ''; d.showModal();
+  return new Promise(r => d.addEventListener('close', () => r(d.returnValue === 'yes'), {once:true}));
+}
 let file, meta, job, cancelled, outUrl, srcUrl, preset = 1, playEnd = null;
 const PRESETS = [
   {name:'Ukuran sedang, kualitas tinggi', res:1080, vbr:3500000},
@@ -17,8 +42,9 @@ const even = n => Math.max(2, Math.round(n/2)*2);
 const base = () => file.name.replace(/\.[^.]+$/,'');
 const openInput = () => new Input({formats:ALL_FORMATS, source:new BlobSource(file)});
 
-async function load(f){
+async function load(f, saved){
   if(!f || job) return;
+  if(!saved){ await Promise.all(['result','shots','set'].map(drop)); put('video', f); }
   file = f; meta = null;
   URL.revokeObjectURL(srcUrl); srcUrl = URL.createObjectURL(f);
   video.src = srcUrl;
@@ -35,6 +61,12 @@ async function load(f){
     $('info').textContent = `${f.name}: ${size(f.size)}, ${w}×${h}, ${duration.toFixed(1)} detik`;
     $('start').max = $('end').max = duration;
     $('start').value = 0; $('end').value = duration;
+    $('scrub').max = duration;
+    if(saved?.set){
+      const o = saved.set;
+      preset = o.preset; $('mb').value = o.mb; $('res').value = o.res; $('mute').checked = o.mute;
+      $('end').value = o.end; $('start').value = o.start;
+    }
     $('go').disabled = false;
     refresh();
   }catch(e){ $('info').textContent = 'Video tidak bisa dibaca: ' + e.message; }
@@ -57,6 +89,7 @@ function plan(scale = 1){
   if(target >= original) msg += ' Target lebih besar dari bagian aslinya, kecilkan angkanya.';
   else if(vbr/(p.w*p.h*fps) < 0.04) msg += ' Target sangat kecil untuk durasi ini, gambar akan terlihat pecah.';
   $('hint').textContent = msg;
+  saveSet();
   return p;
 }
 
@@ -96,7 +129,7 @@ $('go').onclick = async () => {
   const c = cut();
   const trim = c.start > 0.05 || c.end < meta.duration - 0.05 ? c : undefined;
   cancelled = false; job = true; playEnd = null;
-  $('opts').disabled = $('del').disabled = $('file').disabled = true;
+  $('opts').disabled = $('del').disabled = $('clear').disabled = $('file').disabled = true;
   $('go').disabled = true; $('stop').hidden = $('bar').hidden = false; $('result').hidden = true; $('bar').value = 0;
   try{
     $('status').textContent = 'Mengompres… biarkan halaman tetap terbuka.';
@@ -105,13 +138,12 @@ $('go').onclick = async () => {
       $('status').textContent = 'Menyesuaikan supaya pas dengan target…';
       p = plan(p.target/r.blob.size*0.95); r = await encode({...p, trim});
     }
-    URL.revokeObjectURL(outUrl); outUrl = URL.createObjectURL(r.blob);
-    $('out').src = $('dl').href = outUrl; $('dl').download = base()+'-kecil.mp4';
-    $('before').textContent = size(file.size); $('after').textContent = size(r.blob.size);
-    $('result').hidden = false;
+    const done = {blob:r.blob, name:base()+'-kecil.mp4', before:file.size};
+    showResult(done); put('result', done);
+    ask('Video sudah jadi', `${size(file.size)} menjadi ${size(r.blob.size)}`);
     $('status').textContent = (r.blob.size > p.target*1.03 ? 'Selesai, tapi masih di atas target. Turunkan resolusi atau target.' : 'Selesai.') + (r.noAudio ? ' Suara tidak bisa diproses di browser ini.' : '');
-  }catch(e){ $('status').textContent = cancelled ? 'Kompresi dibatalkan.' : 'Gagal: ' + e.message; }
-  job = null; $('go').disabled = $('opts').disabled = $('del').disabled = $('file').disabled = false; $('stop').hidden = $('bar').hidden = true;
+  }catch(e){ $('status').textContent = cancelled ? 'Kompresi dibatalkan.' : 'Gagal: ' + e.message; if(!cancelled) ask('Gagal mengompres', e.message); }
+  job = null; $('go').disabled = $('opts').disabled = $('del').disabled = $('clear').disabled = $('file').disabled = false; $('stop').hidden = $('bar').hidden = true;
 };
 $('stop').onclick = () => { cancelled = true; job?.cancel?.(); };
 
@@ -121,13 +153,20 @@ async function squeeze(limit, type){
   for(let k = 1; ; k *= 0.85){
     c.width = even(video.videoWidth*k); c.height = even(video.videoHeight*k);
     c.getContext('2d').drawImage(video,0,0,c.width,c.height);
-    let lo = 0.45, hi = 0.95, best;
-    for(let i = 0; i < 6; i++){
-      const q = (lo+hi)/2, b = await toBlob(c,type,q);
-      if(b.size <= limit){ best = b; lo = q; } else hi = q;
+    let best, smallest;
+    if(type === 'image/png'){
+      // PNG tidak punya pengaturan kualitas, jadi hanya resolusinya yang diturunkan
+      smallest = await toBlob(c,type);
+      if(smallest.size <= limit) best = smallest;
+    } else {
+      let lo = 0.45, hi = 0.95;
+      for(let i = 0; i < 6; i++){
+        const q = (lo+hi)/2, b = await toBlob(c,type,q);
+        if(b.size <= limit){ best = b; lo = q; } else hi = q;
+      }
     }
     if(best) return {blob:best, w:c.width, h:c.height};
-    if(c.width < 120) return {blob:await toBlob(c,type,0.45), w:c.width, h:c.height};
+    if(c.width < 120) return {blob:smallest || await toBlob(c,type,0.45), w:c.width, h:c.height};
   }
 }
 
@@ -136,18 +175,53 @@ $('snap').onclick = async () => {
   video.pause();
   if(video.seeking) await new Promise(r => video.addEventListener('seeked', r, {once:true}));
   $('snap').disabled = true;
-  const t = video.currentTime;
-  const s = await squeeze((+$('kb').value || 80)*1024, $('fmt').value);
-  const ext = s.blob.type === 'image/webp' ? 'webp' : s.blob.type === 'image/png' ? 'png' : 'jpg';
-  const a = document.createElement('a'), img = new Image();
-  a.href = img.src = URL.createObjectURL(s.blob);
-  a.download = `${base()}-${t.toFixed(3)}s.${ext}`;
-  img.alt = `Frame pada ${t.toFixed(2)} detik`;
-  a.append(img, `${size(s.blob.size)}, ${s.w}×${s.h}. Ketuk untuk unduh`);
-  $('shots').prepend(a); $('all').hidden = false; $('snap').disabled = false;
-  $('sstatus').textContent = 'Screenshot diambil.';
+  const t = video.currentTime, type = $('fmt').value;
+  const s = await squeeze((+$('kb').value || 80)*1024, type);
+  const name = `screenshot-${t.toFixed(3).replace('.','-')}s.${type === 'image/png' ? 'png' : 'jpg'}`;
+  const image = new File([s.blob], name, {type});
+  select(addShot(image, `${name}, ${size(image.size)}, ${s.w}×${s.h}`));
+  $('snap').disabled = false;
+  $('sstatus').textContent = image.size > (+$('kb').value || 80)*1024 ? 'Diambil, tapi masih di atas batas KB.' : 'Screenshot diambil.';
 };
-$('all').onclick = async () => { for(const a of $('shots').children){ a.click(); await new Promise(r => setTimeout(r,400)); } };
+// Galeri
+let current;
+const shots = () => [...$('shots').children];
+function select(box){
+  current = box;
+  const list = shots(), n = list.indexOf(box);
+  list.forEach(x => x.classList.toggle('sel', x === box));
+  $('gallery').hidden = !list.length;
+  if(!box) return;
+  $('count').textContent = `${n+1} / ${list.length}`; $('meta').textContent = box.info;
+  $('prev').disabled = $('mleft').disabled = n === 0;
+  $('next').disabled = $('mright').disabled = n === list.length-1;
+  $('gscroll').max = list.length-1; $('gscroll').value = n;
+  $('send').hidden = !navigator.canShare?.({files:[box.file]});
+  $('shots').scrollTo({left: box.offsetLeft - ($('shots').clientWidth - box.clientWidth)/2, behavior:'smooth'});
+}
+new MutationObserver(() => {
+  if(!shots().length){ select(); drop('shots'); }
+  else put('shots', shots().map(x => ({file:x.file, info:x.info})));
+}).observe($('shots'), {childList:true});
+const go = step => { const x = shots()[shots().indexOf(current)+step]; if(x) select(x); };
+const move = step => {
+  const x = shots()[shots().indexOf(current)+step];
+  if(x){ step < 0 ? x.before(current) : x.after(current); select(current); }
+};
+const save = box => { const a = document.createElement('a'); a.href = box.url; a.download = box.file.name; a.click(); };
+$('prev').onclick = () => go(-1); $('next').onclick = () => go(1);
+$('mleft').onclick = () => move(-1); $('mright').onclick = () => move(1);
+$('shots').onkeydown = e => { const d = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0; if(d){ e.preventDefault(); e.shiftKey ? move(d) : go(d); } };
+$('save').onclick = () => save(current);
+$('send').onclick = () => navigator.share({files:[current.file]}).catch(() => {});
+$('view').onclick = () => ask('Pratinjau', current.info, {img:current.url, yes:'Tutup'});
+$('drop1').onclick = async () => {
+  const box = current;
+  if(!await ask('Hapus foto ini?', box.info, {cancel:true, img:box.url, yes:'Hapus'})) return;
+  const next = box.nextElementSibling || box.previousElementSibling;
+  URL.revokeObjectURL(box.url); box.remove(); select(next);
+};
+$('all').onclick = async () => { for(const x of shots()){ save(x); await new Promise(r => setTimeout(r,400)); } };
 
 document.querySelectorAll('[data-step]').forEach(b => b.onclick = () => {
   const fps = meta?.fps || 30;
@@ -191,18 +265,52 @@ $('play').onclick = () => { playEnd = cut().end; video.currentTime = cut().start
 video.ontimeupdate = () => { if(playEnd !== null && video.currentTime >= playEnd){ video.pause(); playEnd = null; } };
 
 // Hapus video supaya bisa pilih ulang
-$('del').onclick = () => {
-  if(job) return;
+$('del').onclick = $('clear').onclick = async () => {
+  if(job || !await ask('Hapus semua?', 'Video, hasil kompres, dan foto dihapus tanpa sisa.', {cancel:true, yes:'Hapus'})) return;
   [video, $('out')].forEach(v => { v.pause(); v.removeAttribute('src'); v.load(); });
-  $('shots').querySelectorAll('a').forEach(x => URL.revokeObjectURL(x.href));
+  [...$('shots').children].forEach(x => URL.revokeObjectURL(x.url));
   URL.revokeObjectURL(srcUrl); URL.revokeObjectURL(outUrl);
   file = meta = null; playEnd = null; $('file').value = '';
   $('dl').removeAttribute('href');
   $('shots').innerHTML = ''; $('status').textContent = $('sstatus').textContent = '';
   $('work').hidden = true; $('result').hidden = true; $('all').hidden = true;
   $('info').textContent = 'atau seret ke sini';
+  preset = 1; $('mute').checked = false;
+  await store('readwrite', s => s.clear()).catch(() => {});
 };
 $('file').onchange = e => load(e.target.files[0]);
 addEventListener('dragover', e => e.preventDefault());
 addEventListener('drop', e => { e.preventDefault(); load(e.dataTransfer.files[0]); });
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+
+function addShot(file, info){
+  const box = document.createElement('figure'), img = new Image();
+  box.file = file; box.info = info; box.url = img.src = URL.createObjectURL(file);
+  img.alt = info; box.append(img); box.onclick = () => select(box);
+  $('shots').append(box); return box;
+}
+$('gscroll').oninput = e => select(shots()[+e.target.value]);
+$('scrub').oninput = e => { video.pause(); video.currentTime = +e.target.value; $('now').textContent = clock(+e.target.value); };
+['timeupdate','seeked'].forEach(n => video.addEventListener(n, () => { $('scrub').value = video.currentTime; $('now').textContent = clock(video.currentTime); }));
+$('delres').onclick = async () => {
+  if(!await ask('Hapus hasil kompres?', '', {cancel:true, yes:'Hapus'})) return;
+  $('out').removeAttribute('src'); $('out').load(); $('dl').removeAttribute('href');
+  URL.revokeObjectURL(outUrl); $('result').hidden = true; $('status').textContent = ''; drop('result');
+};
+function paint(theme){
+  document.documentElement.dataset.theme = theme;
+  document.querySelector('meta[name=theme-color]').content = theme === 'dark' ? '#1e1e1e' : '#ffffff';
+  try{ localStorage.setItem('theme', theme); }catch{}
+}
+paint(document.documentElement.dataset.theme || 'light');
+$('theme').onclick = () => paint(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+
+// Pulihkan data setelah refresh
+(async () => {
+  const [f, result, list, set] = await Promise.all(['video','result','shots','set'].map(get));
+  if(!f) return;
+  await load(f, {set});
+  if(result) showResult(result);
+  if(list?.length){ list.forEach(x => addShot(x.file, x.info)); select(shots()[0]); }
+  navigator.storage?.persist?.();
+})();
