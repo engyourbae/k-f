@@ -79,7 +79,14 @@ function keepMask(source, strength){
 
 export async function openEditor(cutBlob, original){
   const work = await canvasOf(cutBlob, 2048), x = work.getContext('2d', {willReadFrequently:true});
-  const src = original && await canvasOf(original, 2048);
+  // Foto asli disamakan ukurannya persis dengan hasil potongan
+  let src, paint;
+  if(original){
+    const full = await canvasOf(original, 2048);
+    src = document.createElement('canvas'); src.width = work.width; src.height = work.height;
+    src.getContext('2d').drawImage(full,0,0,src.width,src.height);
+    paint = x.createPattern(src, 'no-repeat');
+  }
   const d = document.createElement('dialog'); d.id = 'edit';
   d.innerHTML = `<div class="stage"><div class="ring" hidden></div></div>
   <div class="tools">
@@ -116,7 +123,7 @@ export async function openEditor(cutBlob, original){
   const cursor = p => { ring.hidden = !p; if(p) Object.assign(ring.style, {left:p.x+'px', top:p.y+'px', width:brush()+'px', height:brush()+'px'}); };
   const dab = p => {
     x.save(); x.beginPath(); x.arc(p.x,p.y,p.r,0,7);
-    if(mode === 'restore'){ x.clip(); x.clearRect(0,0,work.width,work.height); x.drawImage(src,0,0,work.width,work.height); }
+    if(mode === 'restore'){ x.fillStyle = paint; x.fill(); }
     else { x.globalCompositeOperation = 'destination-out'; x.shadowColor = '#000'; x.shadowBlur = p.r*scale*0.25; x.fill(); }
     x.restore();
   };
@@ -164,7 +171,16 @@ export async function openEditor(cutBlob, original){
   };
 
   return new Promise(done => {
-    const close = async save => { const blob = save ? await png(work) : null; d.remove(); done(blob); };
+    const close = async save => {
+      let out = work;
+      // Warna selalu diambil dari foto asli, editan hanya menentukan bagian yang terlihat
+      if(save && src){
+        out = document.createElement('canvas'); out.width = work.width; out.height = work.height;
+        const o = out.getContext('2d'); o.drawImage(src,0,0);
+        o.globalCompositeOperation = 'destination-in'; o.drawImage(work,0,0);
+      }
+      const blob = save ? await png(out) : null; d.remove(); done(blob);
+    };
     d.oncancel = e => { e.preventDefault(); close(false); };
     d.onclick = e => {
       const b = e.target.closest('button'); if(!b) return;
