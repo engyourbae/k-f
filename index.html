@@ -1,12 +1,22 @@
 <!doctype html>
 <html lang="id"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Kecilin: kompres video &amp; ambil frame</title>
+<title>Kecilin: kompres, edit, dan konversi file di HP</title>
+<meta name="description" content="Kompres video, foto, dan PDF. Hapus latar, Filter-in, PDF ke Word dan Excel, gabung MP3/MP4. by: eng">
+<link rel="canonical" href="https://engyourbae.github.io/k-f/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://engyourbae.github.io/k-f/">
+<meta property="og:title" content="Kecilin: kompres, edit, dan konversi file di HP">
+<meta property="og:description" content="Kompres video, foto, dan PDF. Hapus latar, Filter-in, PDF ke Word dan Excel, gabung MP3/MP4. by: eng">
+<meta property="og:image" content="https://engyourbae.github.io/k-f/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#fbfaf6"><script>try{document.documentElement.dataset.theme=localStorage.getItem("theme")||"light"}catch{}</script>
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="style.css"></head>
-<body><svg hidden><symbol id="moon" viewBox="0 0 24 24"><path d="M20 14A8.500 8.500 0 0 1 10 4a8.500 8.500 0 1 0 10 10z"/></symbol><symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol><symbol id="magic" viewBox="0 0 24 24"><path d="M4 20 15 9m-2-2 4 4M18 3v4m-2-2h4M7 4v3M5.500 5.500h3M20 14v3m-1.500-1.500h3"/></symbol><symbol id="up" viewBox="0 0 24 24"><path d="M12 16V4m-5 5 5-5 5 5M4 20h16"/></symbol><symbol id="trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m-9 0 1 13h10l1-13"/></symbol><symbol id="cut" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="m8 8 12 10M8 16 20 6"/></symbol><symbol id="play" viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></symbol><symbol id="zip" viewBox="0 0 24 24"><path d="M4 4l6 6m0-5v5H5m15 10-6-6m0 5v-5h5"/></symbol><symbol id="cam" viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/></symbol><symbol id="down" viewBox="0 0 24 24"><path d="M12 4v11m-5-5 5 5 5-5M4 20h16"/></symbol><symbol id="share" viewBox="0 0 24 24"><circle cx="6" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.5 10.5 7-4m-7 7 7 4"/></symbol><symbol id="l" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol><symbol id="r" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol><symbol id="ml" viewBox="0 0 24 24"><path d="m11 5-7 7 7 7M4 12h16"/></symbol><symbol id="mr" viewBox="0 0 24 24"><path d="m13 5 7 7-7 7M20 12H4"/></symbol><symbol id="eye" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol><symbol id="star" viewBox="0 0 24 24"><path d="m12 3 3 6 6 1-4.500 4.500 1 6.500-5.500-3-5.500 3 1-6.500L3 10l6-1z"/></symbol></svg>
-<header><img src="icons/icon-192.png" alt=""><h1>kecil<i>in</i><svg viewBox="0 0 130 14" aria-hidden="true"><path d="M3 9q9-7 18-1t19 0 19 0 19-1 19 1 18-1 12-3M10 12q30-3 55-1t52-3"/></svg></h1><button id="theme" aria-label="Ganti mode terang atau gelap"><svg class="i"><use href="#moon"/></svg></button></header>
+<body><svg hidden><symbol id="moon" viewBox="0 0 24 24"><path d="M20 14A8.500 8.500 0 0 1 10 4a8.500 8.500 0 1 0 10 10z"/></symbol><symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol><symbol id="magic" viewBox="0 0 24 24"><path d="M4 20 15 9m-2-2 4 4M18 3v4m-2-2h4M7 4v3M5.500 5.500h3M20 14v3m-1.500-1.500h3"/></symbol><symbol id="grid" viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></symbol><symbol id="up" viewBox="0 0 24 24"><path d="M12 16V4m-5 5 5-5 5 5M4 20h16"/></symbol><symbol id="trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m-9 0 1 13h10l1-13"/></symbol><symbol id="cut" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="m8 8 12 10M8 16 20 6"/></symbol><symbol id="play" viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></symbol><symbol id="zip" viewBox="0 0 24 24"><path d="M4 4l6 6m0-5v5H5m15 10-6-6m0 5v-5h5"/></symbol><symbol id="cam" viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/></symbol><symbol id="down" viewBox="0 0 24 24"><path d="M12 4v11m-5-5 5 5 5-5M4 20h16"/></symbol><symbol id="share" viewBox="0 0 24 24"><circle cx="6" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.5 10.5 7-4m-7 7 7 4"/></symbol><symbol id="l" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol><symbol id="r" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol><symbol id="ml" viewBox="0 0 24 24"><path d="m11 5-7 7 7 7M4 12h16"/></symbol><symbol id="mr" viewBox="0 0 24 24"><path d="m13 5 7 7-7 7M20 12H4"/></symbol><symbol id="eye" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol><symbol id="star" viewBox="0 0 24 24"><path d="m12 3 3 6 6 1-4.500 4.500 1 6.500-5.500-3-5.500 3 1-6.500L3 10l6-1z"/></symbol></svg>
+<header><img src="icons/icon-192.png" alt=""><h1>kecil<i>in</i><svg viewBox="0 0 130 14" aria-hidden="true"><path d="M3 9q9-7 18-1t19 0 19 0 19-1 19 1 18-1 12-3M10 12q30-3 55-1t52-3"/></svg></h1><button id="clear" class="red" aria-label="Hapus semua" title="Hapus semua"><svg class="i"><use href="#trash"/></svg></button><button id="theme" aria-label="Ganti mode terang atau gelap"><svg class="i"><use href="#moon"/></svg></button></header>
 <main>
 <div class="hero"><b>Halo!</b><span>Kompres video dan ambil frame. Semua tetap di perangkatmu. by: eng</span></div>
 <label class="card drop" id="drop"><input type="file" id="file" accept="video/*"><svg class="i" aria-hidden="true"><use href="#up"/></svg><b>Pilih video</b><span id="info">atau seret ke sini</span></label>
@@ -52,14 +62,15 @@
 <p id="hdstatus" role="status"></p><button id="hdstop" class="wide red" hidden>Batalkan</button></div>
 <div class="card" id="hdview" hidden><canvas id="hdcanvas"></canvas>
 <p class="note">Tahan foto untuk melihat aslinya.</p><button id="mixopen" class="wide"><svg class="i" aria-hidden="true"><use href="#star"/></svg>Racik filter</button><button id="hdkeep" class="main"><svg class="i" aria-hidden="true"><use href="#down"/></svg>Simpan ke riwayat</button></div>
-<div id="hdlist"></div></section></main>
+<div id="hdlist"></div></section>
+<section id="tab-a" hidden><div id="toolbox"></div></section></main>
 <div id="mix" hidden>
 <div id="mixbar"><b>Geser panel ini</b><button id="mixclose" aria-label="Tutup panel"><svg class="i" aria-hidden="true"><use href="#x"/></svg></button></div>
 <div id="cats"></div>
 <div id="mixbody"><div class="grid2" id="looks"></div><div id="mixer"></div></div>
 <label>Kekuatan filter <output id="hdpow">100%</output><input type="range" id="power" min="0" max="150" value="100"></label>
 <button id="lookreset" class="wide">Kembalikan awal</button></div>
-<nav><button data-tab="c" class="on"><svg class="i" aria-hidden="true"><use href="#zip"/></svg>Kompres</button><button data-tab="s"><svg class="i" aria-hidden="true"><use href="#cam"/></svg>Screenshot</button><button data-tab="b"><svg class="i" aria-hidden="true"><use href="#magic"/></svg>Hapus BG</button><button data-tab="h"><svg class="i" aria-hidden="true"><use href="#eye"/></svg>Filter-in</button><button id="clear"><svg class="i"><use href="#trash"/></svg>Hapus semua</button></nav>
+<nav><button data-tab="c" class="on"><svg class="i" aria-hidden="true"><use href="#zip"/></svg>Kompres</button><button data-tab="s"><svg class="i" aria-hidden="true"><use href="#cam"/></svg>Screenshot</button><button data-tab="b"><svg class="i" aria-hidden="true"><use href="#magic"/></svg>Hapus BG</button><button data-tab="h"><svg class="i" aria-hidden="true"><use href="#eye"/></svg>Filter-in</button><button data-tab="a"><svg class="i"><use href="#grid"/></svg>Alat</button></nav>
 <dialog id="pop"><form method="dialog"><svg class="i big" aria-hidden="true"><use id="popIco" href="#star"/></svg><h3 id="popT"></h3><p id="popM"></p><img id="popI" alt="Pratinjau foto" hidden><div class="grid2"><button id="popNo" value="no">Batal</button><button class="main" value="yes" id="popYes">Oke</button></div></form></dialog>
 <dialog id="pick"><h3>Pilih salah satu</h3><div id="pickList"></div></dialog>
 <script type="module" src="app.js"></script></body></html>

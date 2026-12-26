@@ -67,3 +67,9 @@ input[type=number]{-webkit-user-select:text;user-select:text}img{-webkit-user-dr
 #mixbody{height:22vh;min-height:150px;overflow-y:auto;overscroll-behavior:contain;padding:0 4px}
 #looks{margin:2px 0;gap:8px}#looks button{min-height:40px;font-size:.85rem}
 #mix label{margin:2px 0;font-size:.85rem}#mix input[type=range]{margin:8px 0}#mix .wide{margin:0;min-height:36px}
+header #clear,header #theme{width:46px;padding:0}
+.tool{min-height:76px}.row{display:flex;gap:6px;align-items:center;margin:8px 0}.row span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.row button{width:44px}
+.skel i{display:block;height:44px;margin:10px 0;border-radius:12px;background:var(--ink);opacity:.12;animation:pulse 1s infinite alternate}.skel i:first-child{width:55%;height:26px}
+main.loading .card{animation:pulse .25s infinite alternate}@keyframes pulse{to{opacity:.05}}main.loading .skel{animation:none}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+.sheet{position:fixed;left:-99999px;top:0;padding:40px;background:#fff;color:#000;font:14px/1.5 Arial,sans-serif}.sheet img{max-width:100%}.sheet table{border-collapse:collapse}.sheet td,.sheet th{border:1px solid #999;padding:3px 8px}

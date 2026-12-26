@@ -238,10 +238,11 @@ document.querySelectorAll('[data-step]').forEach(b => b.onclick = () => {
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => {
   const t = b.dataset.tab;
   document.querySelectorAll('[data-tab]').forEach(x => x.classList.toggle('on', x === b));
-  const photo = t === 'b' || t === 'h';
+  const photo = t === 'b' || t === 'h' || t === 'a';
+  openTab(t);
   document.body.classList.toggle('bg', photo);
   if(photo) video.pause(); else { $('tab-c').hidden = t !== 'c'; $('tab-s').hidden = t !== 's'; }
-  $('tab-b').hidden = t !== 'b'; $('tab-h').hidden = t !== 'h'; $('mix').hidden = true;
+  $('tab-b').hidden = t !== 'b'; $('tab-h').hidden = t !== 'h'; $('tab-a').hidden = t !== 'a'; $('mix').hidden = true;
   scrollTo(0,0);
 });
 $('chips').onclick = e => { if(e.target.dataset.mb){ preset = null; $('mb').value = e.target.dataset.mb; refresh(); } };
@@ -550,6 +551,17 @@ $('hdkeep').onclick = async () => {
   await keep(); $('hdstatus').textContent = 'Tersimpan di riwayat.';
 };
 get('hd').then(list => { if(list){ hdItems = list; drawHd(); } });
+
+// Hanya layar yang dibuka yang aktif; yang lain dihentikan
+let tools;
+async function openTab(t){
+  document.querySelector('main').classList.add('loading'); setTimeout(() => document.querySelector('main').classList.remove('loading'), 250);
+  [video, $('out')].forEach(v => v.pause());
+  if(t !== 'b' && !busy && worker){ worker.terminate(); worker = null; }
+  if(t !== 'a') tools?.closeTool();
+  else if(!tools){ $('toolbox').innerHTML = '<div class="card skel"><i></i><i></i><i></i></div>'; tools = await import('./alat.js').catch(() => null); }
+}
+$('clear').addEventListener('click', () => tools?.closeTool());
 
 // Pulihkan data setelah refresh
 (async () => {
