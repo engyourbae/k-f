@@ -64,7 +64,7 @@ function sharpen(c){
   }
   x.putImageData(img,0,0); return c;
 }
-function scanner(card, {add, status, el, button, onClose}){
+function scanner(card, {add, status, el, button, onClose, load, keep}){
   const video = el('video', {playsInline:true, muted:true}), overlay = el('canvas'), live = el('div', {className:'live', hidden:true});
   live.append(video, overlay);
   const view = el('canvas', {className:'scan', hidden:true}), result = el('canvas', {className:'scan', hidden:true});
@@ -86,7 +86,7 @@ function scanner(card, {add, status, el, button, onClose}){
     const mine = photo; touched = false; status.textContent = 'Mencari tepi dokumen otomatis…';
     const found = await detect(photo, photo.width, photo.height);
     if(mine !== photo || touched) return;
-    if(found){ pts = found; paint(); }
+    if(found){ pts = found; paint(); persist(); }
     status.textContent = found ? 'Tepi ditemukan. Geser titik kuning kalau kurang pas.' : 'Tepi tidak ditemukan. Geser titik kuning ke sudut dokumen.';
   };
   const outline = (x, w) => {
@@ -98,10 +98,19 @@ function scanner(card, {add, status, el, button, onClose}){
   onClose(() => { stop(); worker?.terminate(); worker = null; });
   const use = async source => {
     stop(); status.textContent = 'Memuat foto…';
-    const pic = await createImageBitmap(source), k = Math.min(1, 2400/Math.max(pic.width,pic.height));
+    const pic = await createImageBitmap(source), k = Math.min(1, 3500/Math.max(pic.width,pic.height));
     photo = canvas(pic.width*k, pic.height*k); photo.getContext('2d', {willReadFrequently:true}).drawImage(pic,0,0,photo.width,photo.height); pic.close();
     pts = corners(photo, photo.width, photo.height); paint(); view.hidden = false; result.hidden = save.hidden = true; tools.hidden = false;
-    status.textContent = 'Geser titik kuning ke sudut dokumen, lalu pilih tampilan.';
+    blob = await new Promise(r => photo.toBlob(r,'image/jpeg',0.95)); undos.length = 0; edit.hidden = false; persist();
+    auto();
+  };
+  // Foto dan titik sudut disimpan supaya tidak hilang saat keluar
+  let blob;
+  const undos = [];
+  const persist = () => { if(blob) keep({blob, pts}); };
+  const show = async (source, saved) => {
+    photo = source; pts = saved || corners(photo, photo.width, photo.height); undos.length = 0;
+    paint(); view.hidden = false; result.hidden = save.hidden = true; tools.hidden = edit.hidden = false;
   };
   const picker = (label, capture) => {
     const input = el('input', {type:'file', accept:'image/*', hidden:true}), b = el('label', {className:'btn wide', textContent:label});
@@ -116,11 +125,14 @@ function scanner(card, {add, status, el, button, onClose}){
       video.srcObject = stream; await video.play(); live.hidden = shot.hidden = false;
       view.hidden = result.hidden = tools.hidden = save.hidden = true;
       // video tampil langsung; hanya garisnya yang dihitung berkala
-      timer = setInterval(() => {
-        const w = video.videoWidth, h = video.videoHeight; if(!w) return;
+      timer = setInterval(async () => {
+        const w = video.videoWidth, h = video.videoHeight; if(!w || busy) return;
+        busy = true;
+        const found = await detect(video,w,h); busy = false;
+        if(!stream || !found) return;
         overlay.width = 480; overlay.height = 480*h/w;
-        pts = corners(video,w,h).map(([x,y]) => [x*480/w, y*480/w]); outline(overlay.getContext('2d'), 480);
-      }, 400);
+        pts = found.map(([x,y]) => [x*480/w, y*480/w]); outline(overlay.getContext('2d'), 480);
+      }, 350);
     }catch{ status.textContent = 'Kamera tidak bisa dibuka. Pakai tombol Kamera HP.'; }
   });
   const shot = button('Jepret', async () => {
@@ -132,9 +144,18 @@ function scanner(card, {add, status, el, button, onClose}){
   });
   shot.className = 'main'; shot.hidden = true; cam.className = 'wide';
   const at = e => { const r = view.getBoundingClientRect(); return [(e.clientX-r.left)*view.width/r.width, (e.clientY-r.top)*view.height/r.height]; };
-  view.onpointerdown = e => { const p = at(e), far = q => Math.hypot(q[0]-p[0], q[1]-p[1]); grab = pts.reduce((a,q,i) => far(q) < far(pts[a]) ? i : a, 0); view.setPointerCapture(e.pointerId); };
+  // Hanya sentuhan tepat di titik kuning yang menggeser garis; bagian lain dipakai untuk scroll
+  const handle = e => {
+    const p = at(e), reach = 28*view.width/view.getBoundingClientRect().width;
+    let best = -1, dist = reach;
+    pts.forEach((q,i) => { const d = Math.hypot(q[0]-p[0], q[1]-p[1]); if(d <= dist){ best = i; dist = d; } });
+    return best;
+  };
+  view.style.touchAction = result.style.touchAction = 'pan-y pinch-zoom';
+  view.addEventListener('touchstart', e => { if(e.touches.length === 1 && handle(e.touches[0]) >= 0) e.preventDefault(); }, {passive:false});
+  view.onpointerdown = e => { grab = handle(e); if(grab >= 0){ undos.push(pts.map(p => [...p])); touched = true; view.setPointerCapture(e.pointerId); } };
   view.onpointermove = e => { if(grab >= 0){ pts[grab] = at(e); paint(); } };
-  view.onpointerup = view.onpointercancel = () => grab = -1;
+  view.onpointerup = view.onpointercancel = () => { if(grab >= 0) persist(); grab = -1; };
   const tools = el('div', {hidden:true, className:'grid3'});
   // hanya pratinjau; file baru dibuat saat tombol Simpan ditekan
   const look = (name, mode) => button(name, e => {
@@ -150,7 +171,7 @@ function scanner(card, {add, status, el, button, onClose}){
   tools.append(look('Warna','color'), look('Cerah','bright'), look('Hitam putih','bw'));
   const save = button('Simpan PDF + JPG', async () => {
     save.disabled = true;
-    const jpg = await toBlob(shown), {PDFDocument} = await import(CDN+'pdf-lib@1.17.1/+esm'), doc = await PDFDocument.create(), img = await doc.embedJpg(await jpg.arrayBuffer());
+    const jpg = await new Promise(r => shown.toBlob(r,'image/jpeg',0.95)), {PDFDocument} = await import(CDN+'pdf-lib@1.17.1/+esm'), doc = await PDFDocument.create(), img = await doc.embedJpg(await jpg.arrayBuffer());
     const w = 595, h = w*img.height/img.width;
     doc.addPage([w,h]).drawImage(img, {x:0, y:0, width:w, height:h});
     const name = 'scan-'+Date.now();
@@ -158,7 +179,15 @@ function scanner(card, {add, status, el, button, onClose}){
     save.disabled = false;
   });
   save.className = 'main'; save.hidden = true;
-  card.append(el('style', {textContent:'.live{position:relative;margin:10px 0}.live video{display:block;width:100%;max-height:none}.live canvas{position:absolute;inset:0;width:100%;height:100%}'}), picker('Kamera HP (paling tajam)', true), cam, picker('Upload foto'), live, shot, view, tools, result, save);
+  const edit = el('div', {hidden:true, className:'grid2'});
+  edit.append(button('Urungkan titik', () => { const old = undos.pop(); if(old){ pts = old; touched = true; paint(); persist(); result.hidden = save.hidden = true; } }),
+    button('Hapus foto ini', () => { blob = photo = null; keep(); view.hidden = result.hidden = save.hidden = tools.hidden = edit.hidden = true; status.textContent = 'Foto dihapus. Hasil scan tetap ada di bawah.'; }));
+  load().then(async old => {
+    if(!old || photo) return;
+    const pic = await createImageBitmap(old.blob), c = canvas(pic.width, pic.height); c.getContext('2d', {willReadFrequently:true}).drawImage(pic,0,0); pic.close();
+    blob = old.blob; show(c, old.pts); status.textContent = 'Foto terakhir dipulihkan.';
+  });
+  card.append(el('style', {textContent:'.live{position:relative;margin:10px 0}.live video{display:block;width:100%;max-height:none}.live canvas{position:absolute;inset:0;width:100%;height:100%}'}), picker('Kamera HP (paling tajam)', true), cam, picker('Upload foto'), live, shot, view, edit, tools, result, save);
 }
 export default {
   scan:{note:'Foto dokumen, atur sudutnya, simpan sebagai PDF atau JPG.', custom:scanner},

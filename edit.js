@@ -77,7 +77,7 @@ function keepMask(source, strength){
   return m;
 }
 
-export async function openEditor(cutBlob, original){
+export async function openEditor(cutBlob, original, onDraft){
   const work = await canvasOf(cutBlob, 2048), x = work.getContext('2d', {willReadFrequently:true});
   // Foto asli disamakan ukurannya persis dengan hasil potongan
   let src, paint;
@@ -100,6 +100,10 @@ export async function openEditor(cutBlob, original){
   work.className = 'cut'; stage.prepend(work); document.body.append(d);
   if(!src) d.querySelector('[data-m=restore]').disabled = true;
   d.showModal();
+  // Draf disimpan otomatis supaya editan tidak hilang kalau aplikasi ditutup
+  let draftTimer;
+  const draft = () => { clearTimeout(draftTimer); draftTimer = setTimeout(() => work.toBlob(b => d.isConnected && onDraft?.(b), 'image/png'), 800); };
+  ['pointerup','click','change'].forEach(n => d.addEventListener(n, draft));
 
   // Tampilan: geser dan zoom foto, tombol tetap diam
   let scale = 1, tx = 0, ty = 0, fitScale = 1;
@@ -172,6 +176,7 @@ export async function openEditor(cutBlob, original){
 
   return new Promise(done => {
     const close = async save => {
+      clearTimeout(draftTimer);
       let out = work;
       // Warna selalu diambil dari foto asli, editan hanya menentukan bagian yang terlihat
       if(save && src){
