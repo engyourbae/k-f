@@ -2,9 +2,9 @@
 const box = document.getElementById('toolbox');
 const LIST = [
   ['pdf','merge','Gabung jadi PDF'],['pdf','pdfzip','Kompres PDF'],['pdf','pdf2word','PDF ke Word'],['pdf','word2pdf','Word ke PDF'],
-  ['pdf','pdf2excel','PDF ke Excel'],['pdf','text','Dokumen ke TXT / MD'],['pdf','excel2pdf','Excel ke PDF'],['media','photo','Kompres foto'],['media','mp3','MP4 ke MP3'],
+  ['pdf','pdf2excel','PDF ke Excel'],['pdf','text','PDF, Word, Excel, PPT ke TXT / MD'],['pdf','excel2pdf','Excel ke PDF'],['media','photo','Kompres foto'],['media','mp3','MP4 ke MP3'],
   ['media','joinmp3','Gabung MP3'],['media','joinmp4','Gabung MP4'],['media','zip','Jadikan Zip'],
-  ['extra','scan','Scanner dokumen'],['extra','ocr','Foto ke teks'],['extra','qr','Buat kode QR'],['extra','split','Ambil halaman PDF']];
+  ['extra','scan','Scanner dokumen'],['extra','ocr','Foto ke teks'],['qr','qr','Buat kode QR'],['qr','scanqr','Scan kode QR'],['qr','terjemah','Terjemah Inggris–Indonesia'],['extra','split','Ambil halaman PDF']];
 // Simpan isi tiap alat supaya tidak hilang saat refresh
 const db = () => new Promise((res,rej) => { const r = indexedDB.open('kecilin',1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
 async function store(mode, fn){ const d = await db(); return new Promise(res => { const t = d.transaction('kv',mode), q = fn(t.objectStore('kv')); t.oncomplete = () => { d.close(); res(q.result); }; t.onerror = t.onabort = () => { d.close(); res(); }; }); }
@@ -72,6 +72,12 @@ async function open(group, id, name){
       grid.append(button('Lihat', () => show(r.blob, r.name)), el('a', {className:'btn', href:url, download:r.name, textContent:'Unduh'}),
         button('Hapus', async () => { if(await sure(r.name)){ results = results.filter(x => x !== r); drawOut(); save(); } }));
       row.append(el('p', {textContent:`${r.name} (${(r.blob.size/1024).toFixed(0)} KB)`}), grid);
+      if(/\.(txt|md)$/.test(r.name)){
+        const c = button('Salin teks '+r.name.split('.').pop().toUpperCase(), async () => {
+          try{ await navigator.clipboard.writeText(await r.blob.text()); status.textContent = 'Teks disalin.'; }catch{ status.textContent = 'Gagal menyalin. Buka Lihat lalu salin manual.'; }
+        });
+        c.className = 'wide'; row.append(c);
+      }
       return row;
     }));
     if(results.length > 1) out.prepend(button('Hapus semua hasil', async () => { if(!await sure('Semua hasil di alat ini')) return; results = []; drawOut(); save(); }));

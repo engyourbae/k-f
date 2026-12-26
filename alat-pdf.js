@@ -91,7 +91,7 @@ function walk(node){
   if(tag === 'TABLE') return table([...node.rows].map(r => [...r.cells].map(c => c.textContent)))+'\n\n';
   return inner();
 }
-async function toMarkdown(file){
+export async function toMarkdown(file){
   const ext = file.name.split('.').pop().toLowerCase();
   if(ext === 'pdf') return (await lines(file)).map((p,i) => `## Halaman ${i+1}\n\n`+p.map(c => c.join('    ')).join('\n')).join('\n\n');
   if(ext === 'docx'){

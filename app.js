@@ -543,7 +543,7 @@ $('mixbar').onpointerdown = e => {
 $('mixbar').onpointermove = e => { if(grab) place(e.clientX-grab.x, e.clientY-grab.y); };
 $('mixbar').onpointerup = $('mixbar').onpointercancel = () => grab = null;
 // Tombol dan judul tidak bisa diblok atau disalin saat ditahan
-addEventListener('contextmenu', e => { if(!e.target.closest('input[type=number]')) e.preventDefault(); });
+addEventListener('contextmenu', e => { if(!e.target.closest('input, textarea, pre')) e.preventDefault(); });
 
 $('hdkeep').onclick = async () => {
   if(!hdBase) return;

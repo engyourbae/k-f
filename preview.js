@@ -1,5 +1,17 @@
 // Pratinjau sebelum diunduh
 const CDN = 'https://cdn.jsdelivr.net/npm/';
+// Tampilan rapi untuk markdown: judul, tebal, daftar, dan tabel
+function markdown(text){
+  const safe = text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/\*\*(.+?)\*\*/g,'<b>$1</b>');
+  return safe.split('\n').map(l => {
+    const h = l.match(/^(#{1,6}) (.*)/);
+    if(h) return `<h${h[1].length}>${h[2]}</h${h[1].length}>`;
+    if(/^\|( ?-+ ?\|)+$/.test(l)) return '';
+    if(l.startsWith('|')) return `<table width="100%" style="border-collapse:collapse;table-layout:fixed"><tr>${l.slice(1,-1).split(' | ').map(c => `<td>${c}</td>`).join('')}</tr></table>`;
+    if(/^(-|1\.) /.test(l)) return `<div style="margin-left:1em">• ${l.replace(/^(-|1\.) /,'')}</div>`;
+    return l ? `<p>${l}</p>` : '';
+  }).join('');
+}
 export async function preview(blob, name){
   const ext = name.split('.').pop().toLowerCase(), url = URL.createObjectURL(blob);
   const d = document.createElement('dialog'), body = document.createElement('div'), close = document.createElement('button');
@@ -13,7 +25,8 @@ export async function preview(blob, name){
     if(['mp3','wav','m4a','ogg'].includes(ext)) nodes = [media('audio')];
     else if(['mp4','webm','mov'].includes(ext)) nodes = [media('video')];
     else if(['jpg','jpeg','png','webp','gif'].includes(ext)) nodes = [media('img')];
-    else if(['txt','csv','md'].includes(ext)) nodes = [Object.assign(document.createElement('pre'), {textContent:await blob.text()})];
+    else if(ext === 'md') nodes = [frame(markdown(await blob.text()))];
+    else if(['txt','csv'].includes(ext)) nodes = [Object.assign(document.createElement('pre'), {textContent:await blob.text()})];
     else if(ext === 'pdf'){
       const p = await import(CDN+'pdfjs-dist@4.10.38/build/pdf.min.mjs');
       p.GlobalWorkerOptions.workerSrc = CDN+'pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
@@ -38,5 +51,8 @@ export async function preview(blob, name){
       nodes = [Object.assign(document.createElement('pre'), {textContent:names.join('\n')})];
     } else nodes = ['Jenis file ini tidak bisa dipratinjau.'];
     body.replaceChildren(...nodes);
+    const pictures = body.querySelectorAll('img,canvas');
+    pictures.forEach(p => p.onclick = () => p.classList.toggle('zoom'));
+    if(pictures.length) body.prepend('Ketuk gambar untuk memperbesar, lalu geser.');
   }catch(e){ body.textContent = 'Pratinjau gagal: ' + e.message; }
 }
