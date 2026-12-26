@@ -1,3 +1,4 @@
+import {draw, aiUpscale, prepare, sharpen} from './hd.js';
 import {refine, openEditor} from './edit.js';
 import {Input,ALL_FORMATS,BlobSource,Output,Mp4OutputFormat,BufferTarget,Conversion} from './vendor/mediabunny.min.mjs';
 
@@ -236,9 +237,10 @@ document.querySelectorAll('[data-step]').forEach(b => b.onclick = () => {
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => {
   const t = b.dataset.tab;
   document.querySelectorAll('[data-tab]').forEach(x => x.classList.toggle('on', x === b));
-  document.body.classList.toggle('bg', t === 'b');
-  if(t === 'b') video.pause(); else { $('tab-c').hidden = t !== 'c'; $('tab-s').hidden = t !== 's'; }
-  $('tab-b').hidden = t !== 'b';
+  const photo = t === 'b' || t === 'h';
+  document.body.classList.toggle('bg', photo);
+  if(photo) video.pause(); else { $('tab-c').hidden = t !== 'c'; $('tab-s').hidden = t !== 's'; }
+  $('tab-b').hidden = t !== 'b'; $('tab-h').hidden = t !== 'h';
   scrollTo(0,0);
 });
 $('chips').onclick = e => { if(e.target.dataset.mb){ preset = null; $('mb').value = e.target.dataset.mb; refresh(); } };
@@ -285,12 +287,12 @@ $('del').onclick = $('clear').onclick = async e => {
   $('work').hidden = true; $('result').hidden = true; $('all').hidden = true;
   $('info').textContent = 'atau seret ke sini';
   preset = 1; $('mute').checked = false;
-  if(all){ $('bglist').querySelectorAll('figure').forEach(x => x.remove()); $('bgstatus').textContent = ''; await store('readwrite', s => s.clear()).catch(() => {}); }
+  if(all){ hdItems = []; hdPrep = hdOrig = null; $('hdlist').replaceChildren(); $('hdview').hidden = true; $('hdstatus').textContent = ''; $('bglist').querySelectorAll('figure').forEach(x => x.remove()); $('bgstatus').textContent = ''; await store('readwrite', s => s.clear()).catch(() => {}); }
   else await Promise.all(['video','result','shots','set'].map(drop));
 };
 $('file').onchange = e => load(e.target.files[0]);
 addEventListener('dragover', e => e.preventDefault());
-addEventListener('drop', e => { e.preventDefault(); if(document.body.classList.contains('bg')) cutOut(e.dataTransfer.files[0]); else load(e.dataTransfer.files[0]); });
+addEventListener('drop', e => { e.preventDefault(); if(document.body.classList.contains('bg')) ($('tab-h').hidden ? cutOut : enhance)(e.dataTransfer.files[0]); else load(e.dataTransfer.files[0]); });
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 
 function addShot(file, info){
@@ -409,6 +411,59 @@ async function cutOut(file){
 $('bgfile').onchange = e => { cutOut(e.target.files[0]); e.target.value = ''; };
 $('tobg').onclick = () => { const f = current.file; document.querySelector('[data-tab=b]').click(); cutOut(f); };
 get('bg').then(list => { if(list){ photos = list; drawPhotos(); } });
+
+// Perjelas foto
+let hdItems = [], hdPrep, hdOrig, hdName, hdBusy = false, hdAbort;
+const hdSharp = () => { if(hdPrep) sharpen(hdPrep, +$('hdsharp').value, $('hdcanvas')); };
+async function enhance(file){
+  if(!file || hdBusy) return;
+  hdBusy = true; hdAbort = new AbortController(); $('hdfile').disabled = $('clear').disabled = true;
+  const ai = $('hdmode').value === 'ai';
+  $('hdview').hidden = true; $('hdstop').hidden = !ai; $('hdstatus').textContent = 'Memproses…';
+  try{
+    const pic = await createImageBitmap(file), long = Math.max(pic.width, pic.height);
+    let base;
+    if(ai){
+      const k = Math.min(1, 720/long), small = draw(pic, pic.width*k, pic.height*k);
+      base = await aiUpscale(small, p => $('hdstatus').textContent = `AI bekerja ${Math.round(p*100)}%`, hdAbort.signal);
+    } else {
+      const k = Math.min(2, 2048/long); base = draw(pic, pic.width*k, pic.height*k);
+    }
+    hdOrig = draw(pic, base.width, base.height); pic.close();
+    hdPrep = prepare(base); hdName = file.name.replace(/\.[^.]+$/,'');
+    hdSharp(); $('hdview').hidden = false;
+    $('hdstatus').textContent = `Selesai: ${base.width}×${base.height}. Atur ketajaman, lalu simpan.`;
+  }catch(e){
+    $('hdstatus').textContent = hdAbort.signal.aborted ? 'Dibatalkan.' : '';
+    if(!hdAbort.signal.aborted) ask('Gagal memperjelas', `Coba mesin Cepat. (${e.message})`);
+  }
+  hdBusy = false; $('hdstop').hidden = true; $('hdfile').disabled = $('clear').disabled = false;
+}
+function drawHd(){
+  $('hdlist').querySelectorAll('img').forEach(x => URL.revokeObjectURL(x.src));
+  $('hdlist').replaceChildren(...hdItems.map(file => {
+    const f = document.createElement('figure'), img = new Image(), p = document.createElement('p'), row = document.createElement('div');
+    f.className = 'card'; img.src = URL.createObjectURL(file); img.alt = file.name; img.className = 'cut';
+    p.textContent = `${file.name}, ${size(file.size)}`; row.className = 'grid2';
+    row.append(iconButton('down', 'Unduh', () => save({url:img.src, file})),
+      iconButton('trash', 'Hapus', async () => { if(await ask('Hapus foto ini?', file.name, {cancel:true, yes:'Hapus'})){ hdItems = hdItems.filter(x => x !== file); put('hd', hdItems); drawHd(); } }));
+    f.append(img, p, row); return f;
+  }));
+}
+$('hdfile').onchange = e => { enhance(e.target.files[0]); e.target.value = ''; };
+$('hdstop').onclick = () => hdAbort?.abort();
+let hdTimer;
+$('hdsharp').oninput = () => { $('hdpow').textContent = $('hdsharp').value; clearTimeout(hdTimer); hdTimer = setTimeout(hdSharp, 120); };
+$('hdcompare').onpointerdown = () => { if(hdOrig) $('hdcanvas').getContext('2d').drawImage(hdOrig,0,0); };
+['pointerup','pointerleave','pointercancel'].forEach(n => $('hdcompare').addEventListener(n, hdSharp));
+$('hdkeep').onclick = () => {
+  hdSharp();
+  $('hdcanvas').toBlob(blob => {
+    hdItems.unshift(new File([blob], `${hdName}-hd.jpg`, {type:'image/jpeg'}));
+    put('hd', hdItems); drawHd(); $('hdstatus').textContent = 'Tersimpan di daftar bawah.';
+  }, 'image/jpeg', 0.92);
+};
+get('hd').then(list => { if(list){ hdItems = list; drawHd(); } });
 
 // Pulihkan data setelah refresh
 (async () => {
