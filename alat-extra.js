@@ -84,28 +84,7 @@ function scanner(card, {add, status, el, button, onClose}){
   tools.append(button('Warna', make('color')), button('Cerah', make('bright')), button('Hitam putih', make('bw')));
   card.append(cam, pick, video, view, shot, tools);
 }
-// Link dikirim ke mesin unduh yang berjalan di HP ini (server/unduh.py di Termux)
-function downloader(card, {status, el, button}){
-  const input = el('input', {type:'url', className:'link', placeholder:'Tempel link TikTok, Instagram, atau YouTube'});
-  const send = kind => () => {
-    const link = input.value.trim().match(/https:\/\/\S+/)?.[0];
-    if(!link) return status.textContent = 'Tempel link videonya dulu.';
-    status.textContent = 'Membuka mesin unduh. Kalau muncul "situs tidak dapat dijangkau", jalankan dulu mesinnya di Termux.';
-    window.open('http://127.0.0.1:8000/get?t='+kind+'&u='+encodeURIComponent(link), '_blank', 'noopener');
-  };
-  const mp4 = button('Unduh MP4', send('mp4')), mp3 = button('Unduh MP3', send('mp3'));
-  mp4.className = mp3.className = 'main';
-  const code = text => el('pre', {className:'code', textContent:text});
-  const help = el('details');
-  help.append(el('summary', {textContent:'Cara menyalakan mesin unduh'}),
-    el('p', {textContent:'1. Pasang Termux dari F-Droid. 2. Sekali saja, jalankan:'}),
-    code('pkg install python ffmpeg\npip install -U yt-dlp\ncurl -O '+new URL('server/unduh.py', location.href).href),
-    el('p', {textContent:'3. Setiap mau mengunduh, jalankan ini dan biarkan Termux terbuka di belakang:'}),
-    code('python unduh.py'));
-  card.append(input, mp4, mp3, help);
-}
 export default {
-  unduh:{note:'Hanya untuk videomu sendiri atau yang diizinkan pemiliknya. Video harus publik.', custom:downloader},
   scan:{note:'Foto dokumen, atur sudutnya, simpan sebagai PDF atau JPG.', custom:scanner},
   ocr:{accept:'image/*', note:'Ambil teks dari foto (Indonesia dan Inggris). Butuh internet.', run:async (files, say) => {
     const {createWorker} = (await import(CDN+'tesseract.js@5.1.1/+esm')).default;

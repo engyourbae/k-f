@@ -1,7 +1,6 @@
 // Menu Alat: modul tiap kelompok baru dimuat saat dibuka, dilepas saat ditinggal
 const box = document.getElementById('toolbox');
 const LIST = [
-  ['extra','unduh','Unduh video / MP3'],
   ['pdf','merge','Gabung jadi PDF'],['pdf','pdfzip','Kompres PDF'],['pdf','pdf2word','PDF ke Word'],['pdf','word2pdf','Word ke PDF'],
   ['pdf','pdf2excel','PDF ke Excel'],['pdf','excel2pdf','Excel ke PDF'],['media','photo','Kompres foto'],['media','mp3','MP4 ke MP3'],
   ['media','joinmp3','Gabung MP3'],['media','joinmp4','Gabung MP4'],['media','zip','Jadikan Zip'],
@@ -10,6 +9,7 @@ const LIST = [
 const db = () => new Promise((res,rej) => { const r = indexedDB.open('kecilin',1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
 async function store(mode, fn){ const d = await db(); return new Promise(res => { const t = d.transaction('kv',mode), q = fn(t.objectStore('kv')); t.oncomplete = () => { d.close(); res(q.result); }; t.onerror = t.onabort = () => { d.close(); res(); }; }); }
 let cleanups = [];
+const SITES = [['Unduh TikTok','https://cobalt.tools/'],['Unduh YouTube','https://ytmp3s.lt/']];
 let urls = [], run = 0;
 const el = (tag, props) => Object.assign(document.createElement(tag), props);
 const skeleton = () => box.innerHTML = '<div class="card skel"><i></i><i></i><i></i></div>';
@@ -17,7 +17,22 @@ export function closeTool(){ run++; cleanups.forEach(f => f()); cleanups = []; u
 function menu(){
   const grid = el('div', {className:'grid2'});
   grid.append(...LIST.map(([group,id,name]) => el('button', {type:'button', className:'tool', textContent:name, onclick:() => open(group,id,name)})));
-  box.replaceChildren(el('h2', {textContent:'Semua alat'}), grid);
+  const outside = el('div', {className:'grid2'});
+  outside.append(...SITES.map(([name, url]) => el('button', {type:'button', className:'tool', textContent:name, onclick:() => warn(name, url)})));
+  box.replaceChildren(el('h2', {textContent:'Semua alat'}), grid, el('h2', {textContent:'Unduh lewat situs luar'}), outside);
+}
+// Persetujuan dulu sebelum membuka situs pihak ketiga
+function warn(name, url){
+  const d = el('dialog'), row = el('div', {className:'grid2'});
+  const close = () => { d.close(); d.remove(); };
+  row.append(el('button', {type:'button', textContent:'Batal', onclick:close}),
+    el('button', {type:'button', className:'on', textContent:'Setuju', onclick:() => { window.open(url, '_blank', 'noopener,noreferrer'); close(); }}));
+  d.append(el('h3', {textContent:name}),
+    el('p', {textContent:`Kamu akan membuka ${new URL(url).hostname}, aplikasi web pihak ketiga yang bukan milik Kecilin.`}),
+    el('p', {textContent:'Jangan login, jangan izinkan notifikasi, dan jangan pasang apa pun. Kalau ada yang mencurigakan, segera keluar.'}),
+    el('p', {textContent:'Unduh hanya videomu sendiri atau yang diizinkan pemiliknya.'}), row);
+  d.oncancel = () => d.remove();
+  document.body.append(d); d.showModal();
 }
 async function open(group, id, name){
   const mine = ++run; skeleton(); scrollTo(0,0); localStorage.setItem('tool', id);
