@@ -1,3 +1,4 @@
+import {refine, openEditor} from './edit.js';
 import {Input,ALL_FORMATS,BlobSource,Output,Mp4OutputFormat,BufferTarget,Conversion} from './vendor/mediabunny.min.mjs';
 
 const $ = id => document.getElementById(id);
@@ -351,8 +352,15 @@ function drawPhotos(){
     f.className = 'card'; img.src = URL.createObjectURL(file); img.alt = file.name; img.className = 'cut';
     p.textContent = `${file.name}, ${size(file.size)}`; row.className = 'grid2';
     row.append(iconButton('down', 'Unduh PNG', () => save({url:img.src, file})),
-      iconButton('trash', 'Hapus', async () => { if(await ask('Hapus foto ini?', file.name, {cancel:true, yes:'Hapus'})){ photos = photos.filter(x => x !== file); savePhotos(); drawPhotos(); } }));
-    f.append(img, p, row); return f;
+      iconButton('trash', 'Hapus', async () => { if(await ask('Hapus foto ini?', file.name, {cancel:true, yes:'Hapus'})){ photos = photos.filter(x => x !== file); drop('orig:'+file.lastModified); savePhotos(); drawPhotos(); } }));
+    const fix = iconButton('magic', 'Rapikan manual', async () => {
+      const blob = await openEditor(file, await get('orig:'+file.lastModified));
+      if(!blob) return;
+      photos = photos.map(x => x === file ? new File([blob], file.name, {type:'image/png', lastModified:file.lastModified}) : x);
+      savePhotos(); drawPhotos();
+    });
+    fix.className = 'wide';
+    f.append(img, p, fix, row); return f;
   }));
 }
 // tombol Hapus semua menghapus elemennya, sinkronkan datanya
@@ -388,8 +396,11 @@ async function cutOut(file){
   busy = true; $('bgfile').disabled = $('clear').disabled = true;
   $('bgstop').hidden = false; $('bgstatus').textContent = 'Menyiapkan…';
   try{
-    const blob = await removeBg(await shrink(file), $('engine').value, t => $('bgstatus').textContent = t);
-    photos.unshift(new File([blob], file.name.replace(/\.[^.]+$/,'')+'-tanpa-bg.png', {type:'image/png'}));
+    const raw = await removeBg(await shrink(file), $('engine').value, t => $('bgstatus').textContent = t);
+    $('bgstatus').textContent = 'Menghaluskan tepi…';
+    const blob = await refine(raw, file), id = Date.now();
+    photos.unshift(new File([blob], file.name.replace(/\.[^.]+$/,'')+'-tanpa-bg.png', {type:'image/png', lastModified:id}));
+    put('orig:'+id, file);
     savePhotos(); drawPhotos();
     $('bgstatus').textContent = 'Selesai.';
   }catch(e){ $('bgstatus').textContent = ''; if(e.message !== 'dibatalkan') ask('Gagal menghapus latar', `Cek internet, atau pilih mesin yang lebih ringan. (${e.message})`); }
