@@ -1,4 +1,5 @@
-import {draw, aiUpscale, prepare, sharpen} from './hd.js';
+import {draw, aiUpscale} from './hd.js';
+import {SLIDERS, DETAIL, TEMPLATES, detail, color} from './filter.js';
 import {refine, openEditor} from './edit.js';
 import {Input,ALL_FORMATS,BlobSource,Output,Mp4OutputFormat,BufferTarget,Conversion} from './vendor/mediabunny.min.mjs';
 
@@ -287,7 +288,7 @@ $('del').onclick = $('clear').onclick = async e => {
   $('work').hidden = true; $('result').hidden = true; $('all').hidden = true;
   $('info').textContent = 'atau seret ke sini';
   preset = 1; $('mute').checked = false;
-  if(all){ hdItems = []; hdPrep = hdOrig = null; $('hdlist').replaceChildren(); $('hdview').hidden = true; $('hdstatus').textContent = ''; $('bglist').querySelectorAll('figure').forEach(x => x.remove()); $('bgstatus').textContent = ''; await store('readwrite', s => s.clear()).catch(() => {}); }
+  if(all){ hdItems = []; hdBase = hdOrig = null; $('hdlist').replaceChildren(); $('hdview').hidden = true; $('hdstatus').textContent = ''; $('bglist').querySelectorAll('figure').forEach(x => x.remove()); $('bgstatus').textContent = ''; await store('readwrite', s => s.clear()).catch(() => {}); }
   else await Promise.all(['video','result','shots','set'].map(drop));
 };
 $('file').onchange = e => load(e.target.files[0]);
@@ -413,12 +414,43 @@ $('tobg').onclick = () => { const f = current.file; document.querySelector('[dat
 get('bg').then(list => { if(list){ photos = list; drawPhotos(); } });
 
 // Perjelas foto
-let hdItems = [], hdPrep, hdOrig, hdName, hdBusy = false, hdAbort;
-const hdSharp = () => { if(hdPrep) sharpen(hdPrep, +$('hdsharp').value, $('hdcanvas')); };
+let hdItems = [], hdBase, hdSmall, hdCache, hdOrig, hdName, hdBusy = false, hdAbort;
+const START = {sharp:45, smooth:30, clarity:20};
+let look = {...START}, chosen = 'Asli';
+// Hasil detail disimpan supaya geser warna tetap ringan
+function render(canvas, base){
+  const key = DETAIL.map(k => look[k]||0).join();
+  if(!hdCache || hdCache.base !== base || hdCache.key !== key)
+    hdCache = {base, key, data:detail(base.getContext('2d').getImageData(0,0,base.width,base.height), {sharp:0,smooth:0,clarity:0,...look})};
+  canvas.width = base.width; canvas.height = base.height;
+  canvas.getContext('2d').putImageData(color(hdCache.data, look, +$('power').value),0,0);
+}
+const hdShow = () => { if(hdSmall) render($('hdcanvas'), hdSmall); };
+let hdTimer;
+const later = () => { clearTimeout(hdTimer); hdTimer = setTimeout(hdShow, 150); };
+function paintLook(){
+  $('looks').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.textContent === chosen));
+  SLIDERS.forEach(([k]) => { $('m-'+k).value = look[k]||0; $('o-'+k).textContent = look[k]||0; });
+  $('hdpow').textContent = $('power').value+'%';
+}
+$('looks').replaceChildren(...TEMPLATES.map(([name, set]) => {
+  const b = document.createElement('button'); b.type = 'button'; b.textContent = name;
+  b.onclick = () => {
+    // template hanya mengganti warna, pengaturan mulus dan tajam tetap
+    look = {...Object.fromEntries(DETAIL.map(k => [k, look[k]||0])), ...set};
+    chosen = name; $('power').value = 100; paintLook(); hdShow();
+  };
+  return b;
+}));
+$('mixer').innerHTML = SLIDERS.map(([k,name,min,max]) => `<label>${name} <output id="o-${k}"></output><input type="range" id="m-${k}" min="${min}" max="${max}"></label>`).join('');
+SLIDERS.forEach(([k]) => $('m-'+k).oninput = e => { look[k] = +e.target.value; $('o-'+k).textContent = e.target.value; later(); });
+$('power').oninput = () => { $('hdpow').textContent = $('power').value+'%'; later(); };
+$('lookreset').onclick = () => { look = {...START}; chosen = 'Asli'; $('power').value = 100; paintLook(); hdShow(); };
+paintLook();
 async function enhance(file){
   if(!file || hdBusy) return;
   hdBusy = true; hdAbort = new AbortController(); $('hdfile').disabled = $('clear').disabled = true;
-  const ai = $('hdmode').value === 'ai';
+  const mode = $('hdmode').value, ai = mode === 'ai';
   $('hdview').hidden = true; $('hdstop').hidden = !ai; $('hdstatus').textContent = 'Memproses…';
   try{
     const pic = await createImageBitmap(file), long = Math.max(pic.width, pic.height);
@@ -427,12 +459,12 @@ async function enhance(file){
       const k = Math.min(1, 720/long), small = draw(pic, pic.width*k, pic.height*k);
       base = await aiUpscale(small, p => $('hdstatus').textContent = `AI bekerja ${Math.round(p*100)}%`, hdAbort.signal);
     } else {
-      const k = Math.min(2, 2048/long); base = draw(pic, pic.width*k, pic.height*k);
+      const k = Math.min(mode === 'none' ? 1 : 2, 2048/long); base = draw(pic, pic.width*k, pic.height*k);
     }
     hdOrig = draw(pic, base.width, base.height); pic.close();
-    hdPrep = prepare(base); hdName = file.name.replace(/\.[^.]+$/,'');
-    hdSharp(); $('hdview').hidden = false;
-    $('hdstatus').textContent = `Selesai: ${base.width}×${base.height}. Atur ketajaman, lalu simpan.`;
+    hdBase = base; const k = Math.min(1, 1100/Math.max(base.width, base.height)); hdSmall = draw(base, base.width*k, base.height*k); hdName = file.name.replace(/\.[^.]+$/,'');
+    hdShow(); $('hdview').hidden = false;
+    $('hdstatus').textContent = `Selesai: ${base.width}×${base.height}. Pilih filter, lalu simpan.`;
   }catch(e){
     $('hdstatus').textContent = hdAbort.signal.aborted ? 'Dibatalkan.' : '';
     if(!hdAbort.signal.aborted) ask('Gagal memperjelas', `Coba mesin Cepat. (${e.message})`);
@@ -452,13 +484,14 @@ function drawHd(){
 }
 $('hdfile').onchange = e => { enhance(e.target.files[0]); e.target.value = ''; };
 $('hdstop').onclick = () => hdAbort?.abort();
-let hdTimer;
-$('hdsharp').oninput = () => { $('hdpow').textContent = $('hdsharp').value; clearTimeout(hdTimer); hdTimer = setTimeout(hdSharp, 120); };
 $('hdcompare').onpointerdown = () => { if(hdOrig) $('hdcanvas').getContext('2d').drawImage(hdOrig,0,0); };
-['pointerup','pointerleave','pointercancel'].forEach(n => $('hdcompare').addEventListener(n, hdSharp));
-$('hdkeep').onclick = () => {
-  hdSharp();
-  $('hdcanvas').toBlob(blob => {
+['pointerup','pointerleave','pointercancel'].forEach(n => $('hdcompare').addEventListener(n, hdShow));
+$('hdkeep').onclick = async () => {
+  if(!hdBase) return;
+  $('hdstatus').textContent = 'Menyimpan ukuran penuh…';
+  await new Promise(r => setTimeout(r,50));
+  const full = document.createElement('canvas'); render(full, hdBase); hdCache = null;
+  full.toBlob(blob => {
     hdItems.unshift(new File([blob], `${hdName}-hd.jpg`, {type:'image/jpeg'}));
     put('hd', hdItems); drawHd(); $('hdstatus').textContent = 'Tersimpan di daftar bawah.';
   }, 'image/jpeg', 0.92);
