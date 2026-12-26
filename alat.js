@@ -1,6 +1,7 @@
 // Menu Alat: modul tiap kelompok baru dimuat saat dibuka, dilepas saat ditinggal
 const box = document.getElementById('toolbox');
 const LIST = [
+  ['extra','unduh','Unduh video / MP3'],
   ['pdf','merge','Gabung jadi PDF'],['pdf','pdfzip','Kompres PDF'],['pdf','pdf2word','PDF ke Word'],['pdf','word2pdf','Word ke PDF'],
   ['pdf','pdf2excel','PDF ke Excel'],['pdf','excel2pdf','Excel ke PDF'],['media','photo','Kompres foto'],['media','mp3','MP4 ke MP3'],
   ['media','joinmp3','Gabung MP3'],['media','joinmp4','Gabung MP4'],['media','zip','Jadikan Zip'],
