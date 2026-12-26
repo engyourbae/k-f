@@ -34,47 +34,146 @@ export async function refine(cutBlob, original){
   o.globalCompositeOperation = 'destination-in'; o.drawImage(m,0,0,out.width,out.height);
   return png(out);
 }
+// Bersihkan pintar: kenali gumpalan objek utama, buang sisa samar dan yang menempel tipis
+function keepMask(source, strength){
+  const k = Math.min(1, 768/Math.max(source.width, source.height));
+  const m = document.createElement('canvas'); m.width = Math.round(source.width*k); m.height = Math.round(source.height*k);
+  const x = m.getContext('2d', {willReadFrequently:true}); x.drawImage(source,0,0,m.width,m.height);
+  const {width:w, height:h} = m, n = w*h, img = x.getImageData(0,0,w,h), d = img.data;
+  const limit = 10 + strength*2, radius = Math.round(strength/14);
+  const solid = new Uint8Array(n);
+  for(let i = 0; i < n; i++) solid[i] = d[i*4+3] > limit ? 1 : 0;
+  // kikis / lebarkan dengan dua lintasan (mendatar lalu tegak)
+  const morph = (src, r, grow) => {
+    const pass = (from, len, lines, step, line) => {
+      const out = new Uint8Array(n);
+      for(let l = 0; l < lines; l++) for(let i = 0; i < len; i++){
+        let v = grow ? 0 : 1;
+        for(let j = Math.max(0,i-r); j <= Math.min(len-1,i+r); j++){
+          const p = from[l*line + j*step];
+          if(grow ? p : !p){ v = grow ? 1 : 0; break; }
+        }
+        out[l*line + i*step] = v;
+      }
+      return out;
+    };
+    return pass(pass(src,w,h,1,w), h,w,w,1);
+  };
+  const core = morph(solid, radius, false), label = new Int32Array(n), sizes = [0];
+  for(let s = 0; s < n; s++){
+    if(!core[s] || label[s]) continue;
+    const id = sizes.length, stack = [s]; label[s] = id; let count = 0;
+    while(stack.length){
+      const p = stack.pop(); count++;
+      for(const q of [p%w ? p-1 : -1, p%w < w-1 ? p+1 : -1, p-w, p+w]) if(q >= 0 && q < n && core[q] && !label[q]){ label[q] = id; stack.push(q); }
+    }
+    sizes.push(count);
+  }
+  const biggest = sizes.reduce((p,v) => Math.max(p,v), 0), min = biggest*(0.01 + strength*0.0024);
+  for(let i = 0; i < n; i++) core[i] = label[i] && sizes[label[i]] >= min ? 1 : 0;
+  const keep = morph(core, radius+1, true);
+  for(let i = 0; i < n; i++) d[i*4+3] = keep[i] && solid[i] ? 255 : 0;
+  x.putImageData(img,0,0);
+  return m;
+}
+
 export async function openEditor(cutBlob, original){
   const work = await canvasOf(cutBlob, 2048), x = work.getContext('2d', {willReadFrequently:true});
   const src = original && await canvasOf(original, 2048);
   const d = document.createElement('dialog'); d.id = 'edit';
-  d.innerHTML = `<h3>Rapikan foto</h3><div class="stage"></div>
-  <div class="grid3"><button data-m="erase" class="on">Hapus</button><button data-m="restore">Pulihkan</button><button data-m="pan">Geser</button></div>
-  <label>Ukuran kuas<input type="range" id="brush" min="8" max="90" value="30"></label>
-  <div class="grid2"><button data-a="zoom">Perbesar</button><button data-a="undo">Urungkan</button><button data-a="cancel">Batal</button><button data-a="save" class="main">Simpan</button></div>`;
-  work.className = 'cut'; d.querySelector('.stage').append(work); document.body.append(d);
+  d.innerHTML = `<div class="stage"><div class="ring" hidden></div></div>
+  <div class="tools">
+    <label>Bersihkan otomatis: <output id="pow">0</output><input type="range" id="auto" min="0" max="100" value="0"></label>
+    <label>Besar kuas<input type="range" id="brush" min="8" max="90" value="30"></label>
+    <div class="grid3"><button data-m="erase" class="on">Hapus</button><button data-m="restore">Pulihkan</button><button data-m="pan">Geser</button>
+    <button data-a="out">Zoom −</button><button data-a="fit">Pas layar</button><button data-a="in">Zoom +</button>
+    <button data-a="undo">Urungkan</button><button data-a="cancel">Batal</button><button data-a="save" class="on">Simpan</button></div>
+  </div>`;
+  const stage = d.querySelector('.stage'), ring = d.querySelector('.ring');
+  work.className = 'cut'; stage.prepend(work); document.body.append(d);
   if(!src) d.querySelector('[data-m=restore]').disabled = true;
-  let mode = 'erase', zoom = 1, last, undo = [];
-  const at = e => { const r = work.getBoundingClientRect(), k = work.width/r.width; return {x:(e.clientX-r.left)*k, y:(e.clientY-r.top)*k, r:+d.querySelector('#brush').value*k/2}; };
+  d.showModal();
+
+  // Tampilan: geser dan zoom foto, tombol tetap diam
+  let scale = 1, tx = 0, ty = 0, fitScale = 1;
+  const show = () => work.style.transform = `translate(${tx}px,${ty}px) scale(${scale})`;
+  const fit = () => {
+    fitScale = scale = Math.min(stage.clientWidth/work.width, stage.clientHeight/work.height);
+    tx = (stage.clientWidth - work.width*scale)/2; ty = (stage.clientHeight - work.height*scale)/2; show();
+  };
+  const zoomAt = (factor, cx, cy) => {
+    const next = Math.min(fitScale*10, Math.max(fitScale*0.7, scale*factor)), f = next/scale;
+    tx = cx - (cx-tx)*f; ty = cy - (cy-ty)*f; scale = next; show();
+  };
+  fit();
+
+  let mode = 'erase', last = null, pinch = null, base = null;
+  const undo = [], fingers = new Map();
+  const snapshot = () => { undo.push(x.getImageData(0,0,work.width,work.height)); if(undo.length > 5) undo.shift(); };
+  const local = e => { const r = stage.getBoundingClientRect(); return {x:e.clientX-r.left, y:e.clientY-r.top}; };
+  const brush = () => +d.querySelector('#brush').value;
+  const toImage = p => ({x:(p.x-tx)/scale, y:(p.y-ty)/scale, r:brush()/2/scale});
+  const cursor = p => { ring.hidden = !p; if(p) Object.assign(ring.style, {left:p.x+'px', top:p.y+'px', width:brush()+'px', height:brush()+'px'}); };
   const dab = p => {
     x.save(); x.beginPath(); x.arc(p.x,p.y,p.r,0,7);
     if(mode === 'restore'){ x.clip(); x.clearRect(0,0,work.width,work.height); x.drawImage(src,0,0,work.width,work.height); }
-    else { x.globalCompositeOperation = 'destination-out'; x.shadowColor = '#000'; x.shadowBlur = p.r*0.25; x.fill(); }
+    else { x.globalCompositeOperation = 'destination-out'; x.shadowColor = '#000'; x.shadowBlur = p.r*scale*0.25; x.fill(); }
     x.restore();
   };
-  work.onpointerdown = e => {
-    if(mode === 'pan') return;
-    work.setPointerCapture(e.pointerId);
-    undo.push(x.getImageData(0,0,work.width,work.height)); if(undo.length > 4) undo.shift();
-    last = at(e); dab(last);
+  const two = () => { const [a,b] = [...fingers.values()]; return {x:(a.x+b.x)/2, y:(a.y+b.y)/2, d:Math.hypot(a.x-b.x, a.y-b.y) || 1}; };
+  stage.onpointerdown = e => {
+    stage.setPointerCapture(e.pointerId);
+    const p = local(e); fingers.set(e.pointerId, p);
+    if(fingers.size === 2){
+      if(last && undo.length) x.putImageData(undo.pop(),0,0); // batalkan goresan tak sengaja
+      last = null; cursor(); pinch = two(); return;
+    }
+    if(fingers.size > 2) return;
+    if(mode === 'pan'){ last = p; return; }
+    snapshot(); base = null; d.querySelector('#auto').value = 0; d.querySelector('#pow').textContent = 0;
+    last = p; dab(toImage(p)); cursor(p);
   };
-  work.onpointermove = e => {
+  stage.onpointermove = e => {
+    if(!fingers.has(e.pointerId)) return;
+    const p = local(e); fingers.set(e.pointerId, p);
+    if(pinch && fingers.size >= 2){
+      const now = two(); tx += now.x-pinch.x; ty += now.y-pinch.y; zoomAt(now.d/pinch.d, now.x, now.y); pinch = now; return;
+    }
     if(!last) return;
-    const p = at(e), steps = Math.ceil(Math.hypot(p.x-last.x, p.y-last.y)/(p.r/3)) || 1;
-    for(let i = 1; i <= steps; i++) dab({x:last.x+(p.x-last.x)*i/steps, y:last.y+(p.y-last.y)*i/steps, r:p.r});
+    if(mode === 'pan'){ tx += p.x-last.x; ty += p.y-last.y; show(); }
+    else {
+      const steps = Math.ceil(Math.hypot(p.x-last.x, p.y-last.y)/(brush()/6)) || 1;
+      for(let i = 1; i <= steps; i++) dab(toImage({x:last.x+(p.x-last.x)*i/steps, y:last.y+(p.y-last.y)*i/steps}));
+      cursor(p);
+    }
     last = p;
   };
-  work.onpointerup = work.onpointercancel = () => last = null;
-  d.showModal();
+  stage.onpointerup = stage.onpointercancel = e => { fingers.delete(e.pointerId); pinch = null; last = null; cursor(); };
+
+  // Slider bersihkan otomatis: selalu dihitung dari gambar sebelum digeser
+  let timer;
+  d.querySelector('#auto').oninput = e => {
+    const v = +e.target.value; d.querySelector('#pow').textContent = v;
+    if(!base){ snapshot(); base = document.createElement('canvas'); base.width = work.width; base.height = work.height; base.getContext('2d').drawImage(work,0,0); }
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if(!base) return;
+      x.clearRect(0,0,work.width,work.height); x.drawImage(base,0,0);
+      if(v){ x.globalCompositeOperation = 'destination-in'; x.drawImage(keepMask(base,v),0,0,work.width,work.height); x.globalCompositeOperation = 'source-over'; }
+    }, 120);
+  };
+
   return new Promise(done => {
     const close = async save => { const blob = save ? await png(work) : null; d.remove(); done(blob); };
     d.oncancel = e => { e.preventDefault(); close(false); };
     d.onclick = e => {
       const b = e.target.closest('button'); if(!b) return;
-      if(b.dataset.m){ mode = b.dataset.m; d.querySelectorAll('[data-m]').forEach(y => y.classList.toggle('on', y === b)); work.style.touchAction = mode === 'pan' ? 'auto' : 'none'; }
-      else if(b.dataset.a === 'zoom'){ zoom = zoom >= 4 ? 1 : zoom*2; work.style.width = zoom*100+'%'; b.textContent = zoom >= 4 ? 'Perkecil' : 'Perbesar'; }
-      else if(b.dataset.a === 'undo'){ const s = undo.pop(); if(s) x.putImageData(s,0,0); }
-      else close(b.dataset.a === 'save');
+      const a = b.dataset.a;
+      if(b.dataset.m){ mode = b.dataset.m; d.querySelectorAll('[data-m]').forEach(y => y.classList.toggle('on', y === b)); }
+      else if(a === 'in' || a === 'out') zoomAt(a === 'in' ? 1.5 : 1/1.5, stage.clientWidth/2, stage.clientHeight/2);
+      else if(a === 'fit') fit();
+      else if(a === 'undo'){ clearTimeout(timer); const s = undo.pop(); if(s) x.putImageData(s,0,0); base = null; d.querySelector('#auto').value = 0; d.querySelector('#pow').textContent = 0; }
+      else close(a === 'save');
     };
   });
 }

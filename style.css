@@ -48,6 +48,9 @@ body.bg #drop,body.bg #work{display:none}
 #bglist figure{margin:0 0 18px}img.cut{display:block;max-width:100%;max-height:50vh;margin:auto;border-radius:12px;background:repeating-conic-gradient(#ddd 0 25%,#fff 0 50%) 0 0/20px 20px}
 nav{grid-template-columns:repeat(4,1fr)}
 nav button{font-size:.95rem;line-height:1.1;padding:6px 2px}
-#edit{width:min(96vw,560px);max-height:96vh;padding:12px}#edit h3{margin-bottom:8px}
-#edit .stage{height:52vh;overflow:auto;border:2px solid var(--ink);border-radius:10px}
-#edit canvas{display:block;width:100%;max-width:none;max-height:none;border-radius:0;touch-action:none}
+#edit{display:flex;flex-direction:column;gap:8px;width:100%;max-width:100%;height:100dvh;max-height:100dvh;margin:0;padding:8px;border:0;border-radius:0;box-shadow:none}
+#edit .stage{flex:1;min-height:0;position:relative;overflow:hidden;touch-action:none;border:2px solid var(--ink);border-radius:10px}
+#edit canvas{position:absolute;left:0;top:0;max-width:none;max-height:none;border-radius:0;transform-origin:0 0}
+#edit .ring{position:absolute;pointer-events:none;border:2px solid #222;box-shadow:0 0 0 2px #fff;border-radius:50%;transform:translate(-50%,-50%)}
+#edit .tools{flex:none}#edit label{margin:0;text-align:left}#edit input[type=range]{margin:8px 0}#edit .grid3{margin:4px 0;gap:6px}#edit button{min-height:40px}
+#edit canvas{background:repeating-conic-gradient(#ccc 0 25%,#fff 0 50%) 0 0/40px 40px}

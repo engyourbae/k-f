@@ -1,4 +1,4 @@
-const CACHE = 'kecilin-v8';
+const CACHE = 'kecilin-v9';
 const FILES = ['./','index.html','style.css','app.js','bg.js','edit.js','fonts/plus-jakarta-sans-latin-400-normal.woff2','fonts/plus-jakarta-sans-latin-700-normal.woff2','manifest.webmanifest','vendor/mediabunny.min.mjs','fonts/gaegu-latin-400-normal.woff2','fonts/gaegu-latin-700-normal.woff2','icons/icon-192.png','icons/icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, {cache:'reload'})))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('kecilin-') && x !== CACHE).map(x => caches.delete(x)))).then(() => self.clients.claim())));
