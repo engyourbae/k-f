@@ -2,7 +2,7 @@
 const box = document.getElementById('toolbox');
 const LIST = [
   ['pdf','merge','Gabung jadi PDF'],['pdf','pdfzip','Kompres PDF'],['pdf','pdf2word','PDF ke Word'],['pdf','word2pdf','Word ke PDF'],
-  ['pdf','pdf2excel','PDF ke Excel'],['pdf','excel2pdf','Excel ke PDF'],['media','photo','Kompres foto'],['media','mp3','MP4 ke MP3'],
+  ['pdf','pdf2excel','PDF ke Excel'],['pdf','text','Dokumen ke TXT / MD'],['pdf','excel2pdf','Excel ke PDF'],['media','photo','Kompres foto'],['media','mp3','MP4 ke MP3'],
   ['media','joinmp3','Gabung MP3'],['media','joinmp4','Gabung MP4'],['media','zip','Jadikan Zip'],
   ['extra','scan','Scanner dokumen'],['extra','ocr','Foto ke teks'],['extra','qr','Buat kode QR'],['extra','split','Ambil halaman PDF']];
 // Simpan isi tiap alat supaya tidak hilang saat refresh
@@ -68,10 +68,11 @@ async function open(group, id, name){
       row.append(el('p', {textContent:`${r.name} (${(r.blob.size/1024).toFixed(0)} KB)`}), grid);
       return row;
     }));
+    if(results.length > 1) out.prepend(button('Hapus semua hasil', () => { results = []; drawOut(); save(); }));
   };
   const add = more => { results = [...more, ...results]; drawOut(); save(); status.textContent = 'Selesai. Tekan Lihat untuk memeriksa.'; };
   input.onchange = () => { files = tool.multiple ? [...files, ...input.files] : [...input.files]; input.value = ''; draw(); save(); };
-  let number, text;
+  let number, text, select;
   card.append(el('h2', {textContent:name}), el('p', {textContent:tool.note}));
   if(tool.custom){
     tool.custom(card, {add, status, el, button, onClose:f => cleanups.push(f)});
@@ -79,13 +80,20 @@ async function open(group, id, name){
   } else {
     if(tool.text){ text = el('textarea', {rows:4, placeholder:tool.text, value:localStorage.getItem('text:'+id) || ''}); text.oninput = () => localStorage.setItem('text:'+id, text.value); card.append(text); }
     else card.append(pick, list);
+    if(tool.select){
+      // pilihan berupa tombol, bukan dropdown bawaan HP
+      select = {value:tool.select[0][0]};
+      const row = el('div', {className:'grid2'});
+      row.append(...tool.select.map(([v,t]) => el('button', {type:'button', textContent:t, className:v === select.value ? 'on' : '', onclick:e => { select.value = v; [...row.children].forEach(c => c.classList.toggle('on', c === e.currentTarget)); }})));
+      card.append(row);
+    }
     if(tool.number){ const label = el('label', {textContent:tool.number[0]}); number = el('input', {type:tool.number[2] || 'number', value:tool.number[1]}); label.append(number); card.append(label); }
     card.append(go, status, out);
   }
   go.onclick = async () => {
     go.disabled = true; status.textContent = 'Memproses…';
     try{
-      const made = await tool.run(files, t => status.textContent = t, number?.value, text?.value);
+      const made = await tool.run(files, t => status.textContent = t, select?.value ?? number?.value, text?.value);
       if(mine === run) add(made);
     }catch(e){ status.textContent = 'Gagal: ' + e.message; }
     go.disabled = false;

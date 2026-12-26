@@ -13,7 +13,7 @@ export async function preview(blob, name){
     if(['mp3','wav','m4a','ogg'].includes(ext)) nodes = [media('audio')];
     else if(['mp4','webm','mov'].includes(ext)) nodes = [media('video')];
     else if(['jpg','jpeg','png','webp','gif'].includes(ext)) nodes = [media('img')];
-    else if(['txt','csv'].includes(ext)) nodes = [Object.assign(document.createElement('pre'), {textContent:await blob.text()})];
+    else if(['txt','csv','md'].includes(ext)) nodes = [Object.assign(document.createElement('pre'), {textContent:await blob.text()})];
     else if(ext === 'pdf'){
       const p = await import(CDN+'pdfjs-dist@4.10.38/build/pdf.min.mjs');
       p.GlobalWorkerOptions.workerSrc = CDN+'pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
