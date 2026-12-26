@@ -7,6 +7,7 @@ export const SLIDERS = [
 ];
 export const DETAIL = ['sharp','smooth','clarity'];
 export const TEMPLATES = [
+  ['HD jernih',{auto:65,saturation:10,contrast:10,shadows:8}],
   ['Asli',{}],
   ['Anti pucat',{auto:100,saturation:18,contrast:8}],
   ['Cerah segar',{exposure:12,saturation:20,shadows:20,temp:4}],
@@ -48,12 +49,12 @@ export function detail(data, {sharp, smooth:soft, clarity}){
   if(sharp || clarity){
     const L = new Float32Array(w*h);
     for(let p = 0; p < w*h; p++) L[p] = luma(d,p*4);
-    const small = sharp ? boxBlur(L,w,h,1) : L, big = clarity ? boxBlur(L,w,h,Math.round(Math.max(w,h)/60)||1) : L;
+    const small = sharp ? boxBlur(L,w,h,1) : L, mid = sharp ? boxBlur(L,w,h,3) : L, big = clarity ? boxBlur(L,w,h,Math.round(Math.max(w,h)/60)||1) : L;
     for(let y = 1; y < h-1; y++) for(let x = 1; x < w-1; x++){
       const p = y*w+x, l = L[p];
       let diff = l - small[p];
       diff = Math.sign(diff)*Math.max(0, Math.abs(diff)-1.5); // bintik halus dibiarkan
-      let next = l + diff*sharp/28;
+      let next = l + diff*sharp/24 + (small[p]-mid[p])*sharp/110;
       // batasi supaya tidak muncul garis halo di tepi
       const lo = Math.min(l,L[p-1],L[p+1],L[p-w],L[p+w]) - 10, hi = Math.max(l,L[p-1],L[p+1],L[p-w],L[p+w]) + 10;
       next = Math.min(hi, Math.max(lo, next));

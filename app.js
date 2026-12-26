@@ -241,7 +241,7 @@ document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => {
   const photo = t === 'b' || t === 'h';
   document.body.classList.toggle('bg', photo);
   if(photo) video.pause(); else { $('tab-c').hidden = t !== 'c'; $('tab-s').hidden = t !== 's'; }
-  $('tab-b').hidden = t !== 'b'; $('tab-h').hidden = t !== 'h';
+  $('tab-b').hidden = t !== 'b'; $('tab-h').hidden = t !== 'h'; $('mix').hidden = true;
   scrollTo(0,0);
 });
 $('chips').onclick = e => { if(e.target.dataset.mb){ preset = null; $('mb').value = e.target.dataset.mb; refresh(); } };
@@ -288,7 +288,7 @@ $('del').onclick = $('clear').onclick = async e => {
   $('work').hidden = true; $('result').hidden = true; $('all').hidden = true;
   $('info').textContent = 'atau seret ke sini';
   preset = 1; $('mute').checked = false;
-  if(all){ hdItems = []; hdBase = hdOrig = null; $('hdlist').replaceChildren(); $('hdview').hidden = true; $('hdstatus').textContent = ''; $('bglist').querySelectorAll('figure').forEach(x => x.remove()); $('bgstatus').textContent = ''; await store('readwrite', s => s.clear()).catch(() => {}); }
+  if(all){ clearTimeout(keepTimer); keepTimer = hdId = null; hdItems = []; hdBase = hdOrig = null; $('hdlist').replaceChildren(); $('hdview').hidden = $('mix').hidden = true; $('hdstatus').textContent = ''; $('bglist').querySelectorAll('figure').forEach(x => x.remove()); $('bgstatus').textContent = ''; await store('readwrite', s => s.clear()).catch(() => {}); }
   else await Promise.all(['video','result','shots','set'].map(drop));
 };
 $('file').onchange = e => load(e.target.files[0]);
@@ -415,8 +415,8 @@ get('bg').then(list => { if(list){ photos = list; drawPhotos(); } });
 
 // Perjelas foto
 let hdItems = [], hdBase, hdSmall, hdCache, hdOrig, hdName, hdBusy = false, hdAbort;
-const START = {sharp:45, smooth:30, clarity:20};
-let look = {...START}, chosen = 'Asli';
+const START = {sharp:65, smooth:35, clarity:30, ...TEMPLATES[0][1]};
+let look = {...START}, chosen = TEMPLATES[0][0];
 // Hasil detail disimpan supaya geser warna tetap ringan
 function render(canvas, base){
   const key = DETAIL.map(k => look[k]||0).join();
@@ -427,7 +427,23 @@ function render(canvas, base){
 }
 const hdShow = () => { if(hdSmall) render($('hdcanvas'), hdSmall); };
 let hdTimer;
-const later = () => { clearTimeout(hdTimer); hdTimer = setTimeout(hdShow, 150); };
+// Riwayat: hasil tersimpan otomatis dan hanya hilang kalau dihapus
+let hdId = null, keepTimer;
+const autoKeep = () => { clearTimeout(keepTimer); if(hdId !== null) keepTimer = setTimeout(keep, 2500); };
+async function keep(){
+  clearTimeout(keepTimer); keepTimer = null;
+  const id = hdId, name = hdName;
+  if(!hdBase || id === null) return;
+  const full = document.createElement('canvas'); render(full, hdBase); hdCache = null;
+  const blob = await new Promise(r => full.toBlob(r,'image/jpeg',0.95));
+  if(hdDeleted.has(id)) return;
+  const file = new File([blob], `${name}-hd.jpg`, {type:'image/jpeg', lastModified:id});
+  const at = hdItems.findIndex(x => x.lastModified === id);
+  if(at < 0) hdItems.unshift(file); else hdItems[at] = file;
+  await put('hd', hdItems); drawHd();
+}
+const hdDeleted = new Set();
+const later = () => { clearTimeout(hdTimer); hdTimer = setTimeout(hdShow, 150); autoKeep(); };
 function paintLook(){
   $('looks').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.textContent === chosen));
   SLIDERS.forEach(([k]) => { $('m-'+k).value = look[k]||0; $('o-'+k).textContent = look[k]||0; });
@@ -438,33 +454,38 @@ $('looks').replaceChildren(...TEMPLATES.map(([name, set]) => {
   b.onclick = () => {
     // template hanya mengganti warna, pengaturan mulus dan tajam tetap
     look = {...Object.fromEntries(DETAIL.map(k => [k, look[k]||0])), ...set};
-    chosen = name; $('power').value = 100; paintLook(); hdShow();
+    chosen = name; $('power').value = 100; paintLook(); hdShow(); autoKeep();
   };
   return b;
 }));
 $('mixer').innerHTML = SLIDERS.map(([k,name,min,max]) => `<label>${name} <output id="o-${k}"></output><input type="range" id="m-${k}" min="${min}" max="${max}"></label>`).join('');
 SLIDERS.forEach(([k]) => $('m-'+k).oninput = e => { look[k] = +e.target.value; $('o-'+k).textContent = e.target.value; later(); });
 $('power').oninput = () => { $('hdpow').textContent = $('power').value+'%'; later(); };
-$('lookreset').onclick = () => { look = {...START}; chosen = 'Asli'; $('power').value = 100; paintLook(); hdShow(); };
+$('lookreset').onclick = () => { look = {...START}; chosen = TEMPLATES[0][0]; $('power').value = 100; paintLook(); hdShow(); autoKeep(); };
 paintLook();
 async function enhance(file){
   if(!file || hdBusy) return;
   hdBusy = true; hdAbort = new AbortController(); $('hdfile').disabled = $('clear').disabled = true;
+  if(keepTimer) await keep(); // simpan perubahan foto sebelumnya dulu
+  hdId = null;
   const mode = $('hdmode').value, ai = mode === 'ai';
-  $('hdview').hidden = true; $('hdstop').hidden = !ai; $('hdstatus').textContent = 'Memproses…';
+  $('hdview').hidden = $('mix').hidden = true; $('hdstop').hidden = !ai; $('hdstatus').textContent = 'Memproses…';
   try{
     const pic = await createImageBitmap(file), long = Math.max(pic.width, pic.height);
     let base;
     if(ai){
-      const k = Math.min(1, 720/long), small = draw(pic, pic.width*k, pic.height*k);
+      const k = Math.min(1, 1024/long), small = draw(pic, pic.width*k, pic.height*k), sx = small.getContext('2d');
+      // bersihkan bintik dulu supaya tidak ikut dipertajam AI
+      sx.putImageData(detail(sx.getImageData(0,0,small.width,small.height), {smooth:30}),0,0);
       base = await aiUpscale(small, p => $('hdstatus').textContent = `AI bekerja ${Math.round(p*100)}%`, hdAbort.signal);
     } else {
-      const k = Math.min(mode === 'none' ? 1 : 2, 2048/long); base = draw(pic, pic.width*k, pic.height*k);
+      const k = Math.min(mode === 'none' ? 1 : 2, 2560/long); base = draw(pic, pic.width*k, pic.height*k);
     }
     hdOrig = draw(pic, base.width, base.height); pic.close();
-    hdBase = base; const k = Math.min(1, 1100/Math.max(base.width, base.height)); hdSmall = draw(base, base.width*k, base.height*k); hdName = file.name.replace(/\.[^.]+$/,'');
+    hdBase = base; const k = Math.min(1, 1400/Math.max(base.width, base.height)); hdSmall = draw(base, base.width*k, base.height*k); hdName = file.name.replace(/\.[^.]+$/,'');
     hdShow(); $('hdview').hidden = false;
-    $('hdstatus').textContent = `Selesai: ${base.width}×${base.height}. Pilih filter, lalu simpan.`;
+    hdId = Date.now(); await keep();
+    $('hdstatus').textContent = `Selesai: ${base.width}×${base.height}. Sudah masuk riwayat di bawah.`;
   }catch(e){
     $('hdstatus').textContent = hdAbort.signal.aborted ? 'Dibatalkan.' : '';
     if(!hdAbort.signal.aborted) ask('Gagal memperjelas', `Coba mesin Cepat. (${e.message})`);
@@ -473,28 +494,60 @@ async function enhance(file){
 }
 function drawHd(){
   $('hdlist').querySelectorAll('img').forEach(x => URL.revokeObjectURL(x.src));
-  $('hdlist').replaceChildren(...hdItems.map(file => {
+  $('hdlist').replaceChildren(...(hdItems.length ? [Object.assign(document.createElement('h2'), {textContent:'Riwayat'})] : []), ...hdItems.map(file => {
     const f = document.createElement('figure'), img = new Image(), p = document.createElement('p'), row = document.createElement('div');
     f.className = 'card'; img.src = URL.createObjectURL(file); img.alt = file.name; img.className = 'cut';
     p.textContent = `${file.name}, ${size(file.size)}`; row.className = 'grid2';
     row.append(iconButton('down', 'Unduh', () => save({url:img.src, file})),
-      iconButton('trash', 'Hapus', async () => { if(await ask('Hapus foto ini?', file.name, {cancel:true, yes:'Hapus'})){ hdItems = hdItems.filter(x => x !== file); put('hd', hdItems); drawHd(); } }));
+      iconButton('trash', 'Hapus', async () => { if(await ask('Hapus foto ini?', file.name, {cancel:true, yes:'Hapus'})){ hdDeleted.add(file.lastModified); if(hdId === file.lastModified){ hdId = null; clearTimeout(keepTimer); keepTimer = null; } hdItems = hdItems.filter(x => x.lastModified !== file.lastModified); put('hd', hdItems); drawHd(); } }));
     f.append(img, p, row); return f;
   }));
 }
 $('hdfile').onchange = e => { enhance(e.target.files[0]); e.target.value = ''; };
 $('hdstop').onclick = () => hdAbort?.abort();
-$('hdcompare').onpointerdown = () => { if(hdOrig) $('hdcanvas').getContext('2d').drawImage(hdOrig,0,0); };
-['pointerup','pointerleave','pointercancel'].forEach(n => $('hdcompare').addEventListener(n, hdShow));
+// Tahan foto untuk melihat aslinya
+let holdTimer, holding = false;
+$('hdcanvas').onpointerdown = () => { holdTimer = setTimeout(() => { if(hdOrig){ holding = true; const c = $('hdcanvas'); c.getContext('2d').drawImage(hdOrig,0,0,c.width,c.height); } }, 250); };
+['pointerup','pointerleave','pointercancel'].forEach(n => $('hdcanvas').addEventListener(n, () => { clearTimeout(holdTimer); if(holding){ holding = false; hdShow(); } }));
+
+// Panel racik melayang dengan golongan fitur
+const CATS = {Template:[], Detail:['sharp','smooth','clarity'], Cahaya:['exposure','contrast','shadows','highlights'], Warna:['saturation','temp','tint'], Efek:['fade','vignette']};
+function openCat(name){
+  $('cats').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.textContent === name));
+  $('looks').hidden = name !== 'Template';
+  SLIDERS.forEach(([k]) => $('m-'+k).parentElement.hidden = !CATS[name].includes(k));
+  $('mixbody').scrollTop = 0;
+}
+$('cats').replaceChildren(...Object.keys(CATS).map(name => { const b = document.createElement('button'); b.type = 'button'; b.textContent = name; b.onclick = () => openCat(name); return b; }));
+openCat('Template');
+function place(x, y){
+  const m = $('mix');
+  m.style.left = Math.min(innerWidth-m.offsetWidth, Math.max(0,x))+'px';
+  m.style.top = Math.min(innerHeight-60, Math.max(0,y))+'px';
+}
+$('mixopen').onclick = () => {
+  $('mix').hidden = false;
+  $('hdcanvas').scrollIntoView({block:'start', behavior:'smooth'});
+  place((innerWidth-$('mix').offsetWidth)/2, innerHeight-$('mix').offsetHeight-90);
+};
+$('mixclose').onclick = () => $('mix').hidden = true;
+let grab;
+$('mixbar').onpointerdown = e => {
+  if(e.target.closest('button')) return;
+  const r = $('mix').getBoundingClientRect(); grab = {x:e.clientX-r.left, y:e.clientY-r.top};
+  $('mixbar').setPointerCapture(e.pointerId);
+};
+$('mixbar').onpointermove = e => { if(grab) place(e.clientX-grab.x, e.clientY-grab.y); };
+$('mixbar').onpointerup = $('mixbar').onpointercancel = () => grab = null;
+// Tombol dan judul tidak bisa diblok atau disalin saat ditahan
+addEventListener('contextmenu', e => { if(!e.target.closest('input[type=number]')) e.preventDefault(); });
+
 $('hdkeep').onclick = async () => {
   if(!hdBase) return;
-  $('hdstatus').textContent = 'Menyimpan ukuran penuh…';
+  if(hdId === null) hdId = Date.now();
+  $('hdstatus').textContent = 'Menyimpan…';
   await new Promise(r => setTimeout(r,50));
-  const full = document.createElement('canvas'); render(full, hdBase); hdCache = null;
-  full.toBlob(blob => {
-    hdItems.unshift(new File([blob], `${hdName}-hd.jpg`, {type:'image/jpeg'}));
-    put('hd', hdItems); drawHd(); $('hdstatus').textContent = 'Tersimpan di daftar bawah.';
-  }, 'image/jpeg', 0.92);
+  await keep(); $('hdstatus').textContent = 'Tersimpan di riwayat.';
 };
 get('hd').then(list => { if(list){ hdItems = list; drawHd(); } });
 
