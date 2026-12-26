@@ -24,16 +24,17 @@ function corners(source, sw, sh){
 function warp(src, [[x0,y0],[x1,y1],[x2,y2],[x3,y3]]){
   const len = (a,b,c,d) => Math.hypot(a-c,b-d);
   let W = Math.max(len(x0,y0,x1,y1), len(x3,y3,x2,y2)), H = Math.max(len(x0,y0,x3,y3), len(x1,y1,x2,y2));
-  const k = Math.min(1, 2400/Math.max(W,H)), out = canvas(W*k, H*k), o = out.getContext('2d'), img = o.createImageData(out.width,out.height);
+  const k = Math.min(1, 3000/Math.max(W,H)), out = canvas(W*k, H*k), o = out.getContext('2d'), img = o.createImageData(out.width,out.height);
   const sx = x0-x1+x2-x3, sy = y0-y1+y2-y3, dx1 = x1-x2, dx2 = x3-x2, dy1 = y1-y2, dy2 = y3-y2, den = dx1*dy2-dx2*dy1;
   const g = (sx*dy2-dx2*sy)/den, h = (dx1*sy-sx*dy1)/den;
   const s = src.getContext('2d').getImageData(0,0,src.width,src.height).data;
   for(let j = 0; j < out.height; j++) for(let i = 0; i < out.width; i++){
     const u = i/out.width, v = j/out.height, z = g*u+h*v+1;
-    const X = Math.round(((x1-x0+g*x1)*u + (x3-x0+h*x3)*v + x0)/z), Y = Math.round(((y1-y0+g*y1)*u + (y3-y0+h*y3)*v + y0)/z);
-    const p = (Math.max(0,Math.min(src.height-1,Y))*src.width + Math.max(0,Math.min(src.width-1,X)))*4, q = (j*out.width+i)*4;
-    let [r,gr,b] = [s[p],s[p+1],s[p+2]];
-    img.data.set([r,gr,b,255], q);
+    const X = Math.max(0, Math.min(src.width-1.001, ((x1-x0+g*x1)*u + (x3-x0+h*x3)*v + x0)/z));
+    const Y = Math.max(0, Math.min(src.height-1.001, ((y1-y0+g*y1)*u + (y3-y0+h*y3)*v + y0)/z));
+    const ix = X|0, iy = Y|0, fx = X-ix, fy = Y-iy, p = (iy*src.width+ix)*4, row = src.width*4, q = (j*out.width+i)*4;
+    for(let c = 0; c < 3; c++) img.data[q+c] = (s[p+c]*(1-fx) + s[p+4+c]*fx)*(1-fy) + (s[p+row+c]*(1-fx) + s[p+row+4+c]*fx)*fy;
+    img.data[q+3] = 255;
   }
   o.putImageData(img,0,0); return out;
 }
@@ -41,7 +42,7 @@ function warp(src, [[x0,y0],[x1,y1],[x2,y2],[x3,y3]]){
 function enhance(page, mode){
   const out = canvas(page.width, page.height), o = out.getContext('2d', {willReadFrequently:true});
   o.drawImage(page,0,0);
-  if(mode === 'color') return out;
+  if(mode === 'color') return sharpen(out);
   const small = canvas(24, Math.max(1, 24*page.height/page.width)); small.getContext('2d').drawImage(page,0,0,small.width,small.height);
   const back = canvas(page.width, page.height).getContext('2d', {willReadFrequently:true});
   back.imageSmoothingQuality = 'high'; back.drawImage(small,0,0,page.width,page.height);
@@ -51,20 +52,50 @@ function enhance(page, mode){
     if(mode === 'bw'){ const l = ((d[i]*0.3+d[i+1]*0.59+d[i+2]*0.11)*gain-175)*2.4+175; d[i] = d[i+1] = d[i+2] = l; }
     else { d[i] *= gain; d[i+1] *= gain; d[i+2] *= gain; }
   }
-  o.putImageData(img,0,0); return out;
+  o.putImageData(img,0,0); return sharpen(out);
+}
+// Penajaman ringan untuk huruf; selisih sangat kecil (bintik) dibiarkan
+function sharpen(c){
+  const x = c.getContext('2d'), img = x.getImageData(0,0,c.width,c.height), d = img.data, s = new Uint8ClampedArray(d), row = c.width*4;
+  for(let i = row+4; i < d.length-row-4; i++){
+    if(i%4 === 3) continue;
+    const diff = s[i] - (s[i-4]+s[i+4]+s[i-row]+s[i+row])/4;
+    if(Math.abs(diff) > 3) d[i] = s[i] + diff*0.7;
+  }
+  x.putImageData(img,0,0); return c;
 }
 function scanner(card, {add, status, el, button, onClose}){
   const video = el('video', {playsInline:true, muted:true}), overlay = el('canvas'), live = el('div', {className:'live', hidden:true});
   live.append(video, overlay);
   const view = el('canvas', {className:'scan', hidden:true}), result = el('canvas', {className:'scan', hidden:true});
-  let stream, timer, photo, pts, page, shown, grab = -1;
+  let stream, timer, photo, pts, page, shown, grab = -1, worker, job = 0, busy = false, touched = false;
+  const waiting = new Map();
+  // Minta mesin pendeteksi di latar belakang mencari empat sudut
+  const detect = (source, w, h) => new Promise(res => {
+    if(!worker){
+      worker = new Worker('scan-worker.js');
+      worker.onmessage = ({data}) => { waiting.get(data.id)?.(data.points); waiting.delete(data.id); };
+      worker.onerror = () => { waiting.forEach(f => f(null)); waiting.clear(); };
+    }
+    const k = 640/Math.max(w,h), c = canvas(w*k, h*k), x = c.getContext('2d', {willReadFrequently:true});
+    x.drawImage(source,0,0,c.width,c.height);
+    const id = ++job; waiting.set(id, points => res(points?.map(([a,b]) => [a/k, b/k])));
+    worker.postMessage({id, image:x.getImageData(0,0,c.width,c.height)});
+  });
+  const auto = async () => {
+    const mine = photo; touched = false; status.textContent = 'Mencari tepi dokumen otomatis…';
+    const found = await detect(photo, photo.width, photo.height);
+    if(mine !== photo || touched) return;
+    if(found){ pts = found; paint(); }
+    status.textContent = found ? 'Tepi ditemukan. Geser titik kuning kalau kurang pas.' : 'Tepi tidak ditemukan. Geser titik kuning ke sudut dokumen.';
+  };
   const outline = (x, w) => {
     x.strokeStyle = '#19a35b'; x.lineWidth = w/120; x.beginPath(); pts.forEach(p => x.lineTo(...p)); x.closePath(); x.stroke();
     x.fillStyle = '#f2c65c'; pts.forEach(p => { x.beginPath(); x.arc(...p, w/35, 0, 7); x.fill(); x.stroke(); });
   };
   const paint = () => { view.width = photo.width; view.height = photo.height; const x = view.getContext('2d'); x.drawImage(photo,0,0); outline(x, view.width); };
   const stop = () => { clearInterval(timer); stream?.getTracks().forEach(t => t.stop()); stream = null; live.hidden = shot.hidden = true; };
-  onClose(stop);
+  onClose(() => { stop(); worker?.terminate(); worker = null; });
   const use = async source => {
     stop(); status.textContent = 'Memuat foto…';
     const pic = await createImageBitmap(source), k = Math.min(1, 2400/Math.max(pic.width,pic.height));
