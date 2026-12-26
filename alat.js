@@ -3,56 +3,82 @@ const box = document.getElementById('toolbox');
 const LIST = [
   ['pdf','merge','Gabung jadi PDF'],['pdf','pdfzip','Kompres PDF'],['pdf','pdf2word','PDF ke Word'],['pdf','word2pdf','Word ke PDF'],
   ['pdf','pdf2excel','PDF ke Excel'],['pdf','excel2pdf','Excel ke PDF'],['media','photo','Kompres foto'],['media','mp3','MP4 ke MP3'],
-  ['media','joinmp3','Gabung MP3'],['media','joinmp4','Gabung MP4'],['media','zip','Jadikan Zip']];
+  ['media','joinmp3','Gabung MP3'],['media','joinmp4','Gabung MP4'],['media','zip','Jadikan Zip'],
+  ['extra','scan','Scanner dokumen'],['extra','ocr','Foto ke teks'],['extra','qr','Buat kode QR'],['extra','split','Ambil halaman PDF']];
+// Simpan isi tiap alat supaya tidak hilang saat refresh
+const db = () => new Promise((res,rej) => { const r = indexedDB.open('kecilin',1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+async function store(mode, fn){ const d = await db(); return new Promise(res => { const t = d.transaction('kv',mode), q = fn(t.objectStore('kv')); t.oncomplete = () => { d.close(); res(q.result); }; t.onerror = t.onabort = () => { d.close(); res(); }; }); }
+let cleanups = [];
 let urls = [], run = 0;
 const el = (tag, props) => Object.assign(document.createElement(tag), props);
 const skeleton = () => box.innerHTML = '<div class="card skel"><i></i><i></i><i></i></div>';
-export function closeTool(){ run++; urls.forEach(URL.revokeObjectURL); urls = []; menu(); }
+export function closeTool(){ run++; cleanups.forEach(f => f()); cleanups = []; urls.forEach(URL.revokeObjectURL); urls = []; menu(); }
 function menu(){
   const grid = el('div', {className:'grid2'});
   grid.append(...LIST.map(([group,id,name]) => el('button', {type:'button', className:'tool', textContent:name, onclick:() => open(group,id,name)})));
   box.replaceChildren(el('h2', {textContent:'Semua alat'}), grid);
 }
 async function open(group, id, name){
-  const mine = ++run; skeleton(); scrollTo(0,0);
+  const mine = ++run; skeleton(); scrollTo(0,0); localStorage.setItem('tool', id);
   let tool;
   try{ tool = (await import(`./alat-${group}.js`)).default[id]; }
   catch(e){ menu(); return alertBox('Gagal memuat alat. Cek internet.'); }
   if(mine !== run) return;
-  let files = [];
+  const saved = await store('readonly', o => o.get('alat:'+id)) || {};
+  if(mine !== run) return;
+  let files = saved.files || [], results = saved.results || [];
+  const save = () => store('readwrite', o => o.put({files, results}, 'alat:'+id));
   const card = el('div', {className:'card'}), list = el('div'), status = el('p'), out = el('div');
-  const input = el('input', {type:'file', accept:tool.accept, multiple:!!tool.multiple, hidden:true});
+  const input = el('input', {type:'file', accept:tool.accept || '', multiple:!!tool.multiple, hidden:true});
   const pick = el('label', {className:'btn wide', textContent:'Pilih file'}); pick.append(input);
-  const go = el('button', {type:'button', className:'main', textContent:'Proses', disabled:true});
+  const go = el('button', {type:'button', className:'main', textContent:'Proses'});
+  const button = (text, onclick) => el('button', {type:'button', textContent:text, onclick});
   const draw = () => {
-    go.disabled = !files.length;
+    go.disabled = !files.length && !tool.text;
     list.replaceChildren(...files.map((f,i) => {
-      const row = el('div', {className:'row'});
-      row.append(el('span', {textContent:`${i+1}. ${f.name}`}),
-        el('button', {type:'button', textContent:'↑', ariaLabel:'Naikkan', disabled:!i, onclick:() => { [files[i-1],files[i]] = [files[i],files[i-1]]; draw(); }}),
-        el('button', {type:'button', textContent:'✕', ariaLabel:'Hapus', onclick:() => { files.splice(i,1); draw(); }}));
+      const row = el('div', {className:'row'}), up = button('↑', () => { [files[i-1],files[i]] = [files[i],files[i-1]]; draw(); save(); });
+      up.disabled = !i;
+      row.append(el('span', {textContent:`${i+1}. ${f.name}`}), button('Lihat', () => show(f, f.name)), up, button('✕', () => { files.splice(i,1); draw(); save(); }));
       return row;
     }));
   };
-  input.onchange = () => { files = tool.multiple ? [...files, ...input.files] : [...input.files]; input.value = ''; draw(); };
-  let number;
-  card.append(el('h2', {textContent:name}), el('p', {textContent:tool.note}), pick, list);
-  if(tool.number){ const label = el('label', {textContent:tool.number[0]}); number = el('input', {type:'number', value:tool.number[1], min:1}); label.append(number); card.append(label); }
-  card.append(go, status, out);
+  const drawOut = () => {
+    urls.forEach(URL.revokeObjectURL); urls = [];
+    out.replaceChildren(...results.map((r,i) => {
+      const url = URL.createObjectURL(r.blob); urls.push(url);
+      const row = el('div', {className:'result'}), grid = el('div', {className:'grid3'});
+      grid.append(button('Lihat', () => show(r.blob, r.name)), el('a', {className:'btn', href:url, download:r.name, textContent:'Unduh'}),
+        button('Hapus', () => { results.splice(i,1); drawOut(); save(); }));
+      row.append(el('p', {textContent:`${r.name} (${(r.blob.size/1024).toFixed(0)} KB)`}), grid);
+      return row;
+    }));
+  };
+  const add = more => { results = [...more, ...results]; drawOut(); save(); status.textContent = 'Selesai. Tekan Lihat untuk memeriksa.'; };
+  input.onchange = () => { files = tool.multiple ? [...files, ...input.files] : [...input.files]; input.value = ''; draw(); save(); };
+  let number, text;
+  card.append(el('h2', {textContent:name}), el('p', {textContent:tool.note}));
+  if(tool.custom){
+    tool.custom(card, {add, status, el, button, onClose:f => cleanups.push(f)});
+    card.append(status, out);
+  } else {
+    if(tool.text){ text = el('textarea', {rows:4, placeholder:tool.text, value:localStorage.getItem('text:'+id) || ''}); text.oninput = () => localStorage.setItem('text:'+id, text.value); card.append(text); }
+    else card.append(pick, list);
+    if(tool.number){ const label = el('label', {textContent:tool.number[0]}); number = el('input', {type:tool.number[2] || 'number', value:tool.number[1]}); label.append(number); card.append(label); }
+    card.append(go, status, out);
+  }
   go.onclick = async () => {
-    go.disabled = true; out.replaceChildren(); status.textContent = 'Memproses…';
+    go.disabled = true; status.textContent = 'Memproses…';
     try{
-      const results = await tool.run(files, t => status.textContent = t, +number?.value);
-      if(mine !== run) return;
-      out.append(...results.map(r => {
-        const url = URL.createObjectURL(r.blob); urls.push(url);
-        return el('a', {className:'btn wide', href:url, download:r.name, textContent:`Unduh ${r.name} (${(r.blob.size/1024).toFixed(0)} KB)`});
-      }));
-      status.textContent = 'Selesai.';
+      const made = await tool.run(files, t => status.textContent = t, number?.value, text?.value);
+      if(mine === run) add(made);
     }catch(e){ status.textContent = 'Gagal: ' + e.message; }
     go.disabled = false;
   };
-  box.replaceChildren(el('button', {type:'button', className:'wide', textContent:'‹ Semua alat', onclick:closeTool}), card);
+  draw(); drawOut();
+  box.replaceChildren(button('‹ Semua alat', () => { localStorage.removeItem('tool'); closeTool(); }), card);
 }
+async function show(blob, name){ (await import('./preview.js')).preview(blob, name); }
 const alertBox = text => box.prepend(el('p', {textContent:text}));
 menu();
+const last = LIST.find(x => x[1] === localStorage.getItem('tool'));
+if(last) open(...last);

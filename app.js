@@ -555,13 +555,16 @@ get('hd').then(list => { if(list){ hdItems = list; drawHd(); } });
 // Hanya layar yang dibuka yang aktif; yang lain dihentikan
 let tools;
 async function openTab(t){
+  localStorage.setItem('tab', t);
   document.querySelector('main').classList.add('loading'); setTimeout(() => document.querySelector('main').classList.remove('loading'), 250);
   [video, $('out')].forEach(v => v.pause());
   if(t !== 'b' && !busy && worker){ worker.terminate(); worker = null; }
   if(t !== 'a') tools?.closeTool();
   else if(!tools){ $('toolbox').innerHTML = '<div class="card skel"><i></i><i></i><i></i></div>'; tools = await import('./alat.js').catch(() => null); }
 }
-$('clear').addEventListener('click', () => tools?.closeTool());
+$('clear').addEventListener('click', () => { localStorage.removeItem('tool'); tools?.closeTool(); });
+// Kembali ke layar terakhir setelah refresh
+setTimeout(() => document.querySelector(`[data-tab="${localStorage.getItem('tab')}"]`)?.click());
 
 // Pulihkan data setelah refresh
 (async () => {
