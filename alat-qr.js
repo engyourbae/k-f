@@ -1,3 +1,4 @@
+import {popup} from './popup.js';
 const CDN = 'https://cdn.jsdelivr.net/npm/';
 const copy = async (text, status) => {
   if(!text) return status.textContent = 'Belum ada teks.';
@@ -81,10 +82,10 @@ function scanqr(card, {status, el, button, onClose}){
     try{ const pic = await createImageBitmap(f); if(!await read(pic, pic.width, pic.height)) status.textContent = 'Tidak ada QR yang terbaca.'; }
     catch{ status.textContent = 'Gagal membaca gambar.'; }
   };
-  const open = button('Buka link', () => {
+  const open = button('Buka link', async () => {
     const url = out.value.trim();
     if(!/^https?:\/\//i.test(url)) return status.textContent = 'Isinya bukan link web.';
-    if(confirm(`Buka link ini?\n${url}`)) window.open(url, '_blank', 'noopener,noreferrer');
+    if(await popup('Buka link ini?', url, {symbol:'share', yes:'Buka'})) window.open(url, '_blank', 'noopener,noreferrer');
   });
   const copyIt = button('Salin', () => copy(out.value, status)), row = el('div', {className:'grid2'});
   row.append(copyIt, open); cam.className = 'main';
@@ -130,7 +131,7 @@ function terjemah(card, {status, el, button, onClose}){
   const cancel = button('Batalkan', () => { stop(); status.textContent = 'Dibatalkan.'; }); cancel.className = 'wide red'; cancel.hidden = true;
   const row = el('div', {className:'grid2'});
   row.append(button('Salin teks Inggris', () => copy(selected(source), status)), button('Salin terjemahan', () => copy(selected(target), status)),
-    button('Hapus teks', () => { if(confirm('Hapus kedua teks secara permanen?')){ stop(); source.value = target.value = ''; source.oninput(); target.oninput(); } }));
+    button('Hapus teks', async () => { if(await popup('Hapus permanen?', 'Kedua teks akan dihapus.', {symbol:'trash', yes:'Hapus'})){ stop(); source.value = target.value = ''; source.oninput(); target.oninput(); } }));
   onClose(stop);
   card.append(pick, source, go, cancel, target, row);
 }

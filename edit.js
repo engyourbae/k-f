@@ -88,7 +88,7 @@ export async function openEditor(cutBlob, original, onDraft){
     paint = x.createPattern(src, 'no-repeat');
   }
   const d = document.createElement('dialog'); d.id = 'edit';
-  d.innerHTML = `<div class="stage"><div class="ring" hidden></div></div>
+  d.innerHTML = `<h3><svg class="i"><use href="#magic"/></svg> Rapikan foto</h3><div class="stage"><div class="ring" hidden></div></div>
   <div class="tools">
     <label>Bersihkan otomatis: <output id="pow">0</output><input type="range" id="auto" min="0" max="100" value="0"></label>
     <label>Besar kuas<input type="range" id="brush" min="8" max="90" value="30"></label>

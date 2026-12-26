@@ -80,3 +80,4 @@ textarea{resize:vertical;max-width:100%;display:block;margin:10px 0;-webkit-user
 #preview img.zoom,#preview canvas.zoom{width:250%;max-width:none}
 #preview>div{overflow:auto;overscroll-behavior:contain}
 #popI,img.cut{width:auto;height:auto;object-fit:contain}
+#edit h3{display:flex;align-items:center;gap:8px;margin:0;font-size:1.2rem}dialog p{overflow-wrap:anywhere}

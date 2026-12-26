@@ -344,6 +344,7 @@ document.querySelectorAll('select').forEach(sel => {
   };
 });
 syncPick();
+import('./popup.js').then(m => $('pick').prepend(m.icon('grid')));
 $('pick').onclick = e => { if(e.target === $('pick')) $('pick').close(); };
 
 // Hapus latar foto

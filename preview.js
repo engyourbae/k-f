@@ -1,3 +1,4 @@
+import {icon} from './popup.js';
 // Pratinjau sebelum diunduh
 const CDN = 'https://cdn.jsdelivr.net/npm/';
 // Tampilan rapi untuk markdown: judul, tebal, daftar, dan tabel
@@ -17,7 +18,7 @@ export async function preview(blob, name){
   const d = document.createElement('dialog'), body = document.createElement('div'), close = document.createElement('button');
   d.id = 'preview'; body.textContent = 'Memuat…'; close.textContent = 'Tutup'; close.className = 'wide'; close.onclick = () => d.close();
   d.onclose = () => { URL.revokeObjectURL(url); d.remove(); };
-  d.append(body, close); document.body.append(d); d.showModal();
+  d.append(icon('eye'), body, close); document.body.append(d); d.showModal();
   const media = tag => Object.assign(document.createElement(tag), {src:url, controls:true});
   const frame = html => { const f = document.createElement('iframe'); f.sandbox = ''; f.srcdoc = `<style>body{font-family:sans-serif;background:#fff}img{max-width:100%}td{border:1px solid #999;padding:3px}</style>${html}`; return f; };
   try{

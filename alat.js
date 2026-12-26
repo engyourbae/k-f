@@ -1,3 +1,4 @@
+import {popup} from './popup.js';
 // Menu Alat: modul tiap kelompok baru dimuat saat dibuka, dilepas saat ditinggal
 const box = document.getElementById('toolbox');
 const LIST = [
@@ -22,17 +23,9 @@ function menu(){
   box.replaceChildren(el('h2', {textContent:'Semua alat'}), grid, el('h2', {textContent:'Unduh lewat situs luar'}), outside);
 }
 // Persetujuan dulu sebelum membuka situs pihak ketiga
-function warn(name, url){
-  const d = el('dialog'), row = el('div', {className:'grid2'});
-  const close = () => { d.close(); d.remove(); };
-  row.append(el('button', {type:'button', textContent:'Batal', onclick:close}),
-    el('button', {type:'button', className:'on', textContent:'Setuju', onclick:() => { window.open(url, '_blank', 'noopener,noreferrer'); close(); }}));
-  d.append(el('h3', {textContent:name}),
-    el('p', {textContent:`Kamu akan membuka ${new URL(url).hostname}, aplikasi web pihak ketiga yang bukan milik Kecilin.`}),
-    el('p', {textContent:'Jangan login, jangan izinkan notifikasi, dan jangan pasang apa pun. Kalau ada yang mencurigakan, segera keluar.'}),
-    el('p', {textContent:'Unduh hanya videomu sendiri atau yang diizinkan pemiliknya.'}), row);
-  d.oncancel = () => d.remove();
-  document.body.append(d); d.showModal();
+async function warn(name, url){
+  const ok = await popup(name, `Kamu akan membuka ${new URL(url).hostname}, aplikasi web pihak ketiga yang bukan milik Kecilin. Jangan login, jangan izinkan notifikasi, dan jangan pasang apa pun. Kalau ada yang mencurigakan, segera keluar. Unduh hanya videomu sendiri atau yang diizinkan pemiliknya.`, {symbol:'share', yes:'Setuju'});
+  if(ok) window.open(url, '_blank', 'noopener,noreferrer');
 }
 async function open(group, id, name){
   const mine = ++run; skeleton(); scrollTo(0,0); localStorage.setItem('tool', id);
@@ -44,11 +37,7 @@ async function open(group, id, name){
   if(mine !== run) return;
   let files = saved.files || [], results = saved.results || [], cancel = 0;
   const orders = [];
-  const sure = what => new Promise(res => {
-    const d = el('dialog'), row = el('div', {className:'grid2'}), end = ok => { d.close(); d.remove(); res(ok); };
-    row.append(el('button', {type:'button', textContent:'Batal', onclick:() => end(false)}), el('button', {type:'button', className:'on', textContent:'Hapus', onclick:() => end(true)}));
-    d.append(el('h3', {textContent:'Hapus permanen?'}), el('p', {textContent:what}), row); d.oncancel = () => end(false); document.body.append(d); d.showModal();
-  });
+  const sure = what => popup('Hapus permanen?', what, {symbol:'trash', yes:'Hapus'});
   const save = () => store('readwrite', o => o.put({files, results}, 'alat:'+id));
   const card = el('div', {className:'card'}), list = el('div'), status = el('p'), out = el('div');
   const input = el('input', {type:'file', accept:tool.accept || '', multiple:!!tool.multiple, hidden:true});
