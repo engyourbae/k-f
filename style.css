@@ -96,3 +96,4 @@ p,h2,h3,a,span,summary,output,figcaption{overflow-wrap:anywhere;min-width:0}
 #edit .stick{position:absolute;height:4px;margin-top:-2px;transform-origin:0 50%;background:#222;box-shadow:0 0 0 1.5px #fff;pointer-events:none;z-index:2}
 #edit .grip{position:absolute;width:44px;height:44px;transform:translate(-50%,-50%);border-radius:50%;background:#f2c65ccc;border:2px solid #222;pointer-events:none;z-index:2}
 #edit .ring{z-index:2}#edit .wide3{grid-column:1/-1}#edit .tools .grid2{margin:0;gap:14px}
+#edit .wide2{grid-column:span 2}

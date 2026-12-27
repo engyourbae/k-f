@@ -96,7 +96,7 @@ export async function openEditor(cutBlob, original, onDraft){
     <div class="grid2"><label>Besar kuas<input type="range" id="brush" min="4" max="90" value="24"></label><label>Panjang tongkat<input type="range" id="len" min="0" max="160" value="70"></label></div>
     <div class="grid3"><button data-m="erase" class="on">Hapus</button><button data-m="restore">Pulihkan</button><button data-m="pan">Geser</button>
     <button data-a="out">Zoom −</button><button data-a="fit">Pas layar</button><button data-a="in">Zoom +</button>
-    <button data-a="dir" class="wide3">Arah tongkat: atas</button><button data-a="undo">Urungkan</button><button data-a="cancel">Batal</button><button data-a="save" class="on">Simpan</button></div>
+    <button data-a="dir">Arah tongkat: atas</button><button data-a="undo">Urungkan</button><button data-a="redo">Ulangi</button><button data-a="cancel">Batal</button><button data-a="save" class="on wide2">Simpan</button></div>
   </div>`;
   const stage = d.querySelector('.stage'), ring = d.querySelector('.ring');
   work.className = 'cut'; stage.prepend(work); document.body.append(d);
@@ -122,8 +122,8 @@ export async function openEditor(cutBlob, original, onDraft){
   fit();
 
   let mode = 'erase', last = null, pinch = null, base = null;
-  const undo = [], fingers = new Map();
-  const snapshot = () => { undo.push(copyOf(work)); if(undo.length > 5) undo.shift(); };
+  const undo = [], redo = [], fingers = new Map();
+  const snapshot = () => { redo.length = 0; undo.push(copyOf(work)); if(undo.length > 5) undo.shift(); };
   const local = e => { const r = stage.getBoundingClientRect(); return {x:e.clientX-r.left, y:e.clientY-r.top}; };
   const brush = () => +d.querySelector('#brush').value;
   const toImage = p => ({x:(p.x-tx)/scale, y:(p.y-ty)/scale, r:brush()/2/scale});
@@ -225,7 +225,7 @@ export async function openEditor(cutBlob, original, onDraft){
       else if(a === 'in' || a === 'out') zoomAt(a === 'in' ? 1.5 : 1/1.5, stage.clientWidth/2, stage.clientHeight/2);
       else if(a === 'fit') fit();
       else if(a === 'dir'){ dir = (dir+1)%DIRS.length; b.textContent = 'Arah tongkat: '+DIRS[dir][0]; sample(); setTimeout(() => { if(!last) cursor(); }, 900); }
-      else if(a === 'undo'){ clearTimeout(timer); const s = undo.pop(); if(s) replace(s); base = null; d.querySelector('#auto').value = 0; d.querySelector('#pow').textContent = 0; }
+      else if(a === 'undo' || a === 'redo'){ clearTimeout(timer); const [from,to] = a === 'undo' ? [undo,redo] : [redo,undo], s = from.pop(); if(s){ to.push(copyOf(work)); replace(s); } base = null; d.querySelector('#auto').value = 0; d.querySelector('#pow').textContent = 0; }
       else close(a === 'save');
     };
   });

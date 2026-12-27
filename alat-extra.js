@@ -101,15 +101,15 @@ function scanner(card, {add, status, el, button, onClose, load, keep}){
     const pic = await createImageBitmap(source), k = Math.min(1, 3500/Math.max(pic.width,pic.height));
     photo = canvas(pic.width*k, pic.height*k); photo.getContext('2d', {willReadFrequently:true}).drawImage(pic,0,0,photo.width,photo.height); pic.close();
     pts = corners(photo, photo.width, photo.height); paint(); view.hidden = false; result.hidden = save.hidden = true; tools.hidden = false;
-    blob = await new Promise(r => photo.toBlob(r,'image/jpeg',0.95)); undos.length = 0; edit.hidden = false; persist();
+    blob = await new Promise(r => photo.toBlob(r,'image/jpeg',0.95)); undos.length = redos.length = 0; edit.hidden = false; persist();
     auto();
   };
   // Foto dan titik sudut disimpan supaya tidak hilang saat keluar
   let blob;
-  const undos = [];
+  const undos = [], redos = [];
   const persist = () => { if(blob) keep({blob, pts}); };
   const show = async (source, saved) => {
-    photo = source; pts = saved || corners(photo, photo.width, photo.height); undos.length = 0;
+    photo = source; pts = saved || corners(photo, photo.width, photo.height); undos.length = redos.length = 0;
     paint(); view.hidden = false; result.hidden = save.hidden = true; tools.hidden = edit.hidden = false;
   };
   const picker = (label, capture) => {
@@ -153,7 +153,7 @@ function scanner(card, {add, status, el, button, onClose, load, keep}){
   };
   view.style.touchAction = result.style.touchAction = 'pan-y pinch-zoom';
   view.addEventListener('touchstart', e => { if(e.touches.length === 1 && handle(e.touches[0]) >= 0) e.preventDefault(); }, {passive:false});
-  view.onpointerdown = e => { grab = handle(e); if(grab >= 0){ undos.push(pts.map(p => [...p])); touched = true; view.setPointerCapture(e.pointerId); } };
+  view.onpointerdown = e => { grab = handle(e); if(grab >= 0){ redos.length = 0; undos.push(pts.map(p => [...p])); touched = true; view.setPointerCapture(e.pointerId); } };
   view.onpointermove = e => { if(grab >= 0){ pts[grab] = at(e); paint(); } };
   view.onpointerup = view.onpointercancel = () => { if(grab >= 0) persist(); grab = -1; };
   const tools = el('div', {hidden:true, className:'grid3'});
@@ -179,8 +179,9 @@ function scanner(card, {add, status, el, button, onClose, load, keep}){
     save.disabled = false;
   });
   save.className = 'main'; save.hidden = true;
-  const edit = el('div', {hidden:true, className:'grid2'});
-  edit.append(button('Urungkan titik', () => { const old = undos.pop(); if(old){ pts = old; touched = true; paint(); persist(); result.hidden = save.hidden = true; } }),
+  const edit = el('div', {hidden:true, className:'grid3'});
+  const swap = (from, to) => () => { const next = from.pop(); if(next){ to.push(pts); pts = next; touched = true; paint(); persist(); result.hidden = save.hidden = true; } };
+  edit.append(button('Urungkan titik', swap(undos, redos)), button('Ulangi titik', swap(redos, undos)),
     button('Hapus foto ini', () => { blob = photo = null; keep(); view.hidden = result.hidden = save.hidden = tools.hidden = edit.hidden = true; status.textContent = 'Foto dihapus. Hasil scan tetap ada di bawah.'; }));
   load().then(async old => {
     if(!old || photo) return;

@@ -571,11 +571,17 @@ setTimeout(() => document.querySelector(`[data-tab="${localStorage.getItem('tab'
 
 // Urungkan: keadaan dicatat tepat sebelum kontrol disentuh
 function history(area, read, write){
-  const stack = [];
-  const push = e => { if(e.target.closest('[data-undo], #mixbar, #cats')) return; const now = JSON.stringify(read()); if(stack.at(-1) !== now) stack.push(now); if(stack.length > 30) stack.shift(); };
+  const back = [], forward = [];
+  let mark;
+  const now = () => JSON.stringify(read());
+  // perubahan baru setelah urungkan menghapus daftar ulangi
+  const fresh = () => { if(now() !== mark) forward.length = 0; };
+  const push = e => { if(e.target.closest('[data-undo], #mixbar, #cats')) return; fresh(); const state = now(); if(back.at(-1) !== state) back.push(state); if(back.length > 30) back.shift(); };
   area.addEventListener('pointerdown', push, true); area.addEventListener('keydown', push, true);
-  const b = iconButton('l', 'Urungkan', () => { let old = stack.pop(); while(old && old === JSON.stringify(read())) old = stack.pop(); if(old) write(JSON.parse(old)); });
-  b.className = 'wide'; b.dataset.undo = ''; return b;
+  const move = (from, to) => { const current = now(); let next = from.pop(); while(next && next === current) next = from.pop(); if(!next) return; to.push(current); write(JSON.parse(next)); mark = now(); };
+  const row = document.createElement('div'); row.className = 'grid2'; row.dataset.undo = '';
+  row.append(iconButton('l', 'Urungkan', () => { fresh(); move(back, forward); }), iconButton('r', 'Ulangi', () => { fresh(); move(forward, back); }));
+  return row;
 }
 $('opts').prepend(history($('opts'), () => ({...cut(), preset, mb:$('mb').value, res:$('res').value, mute:$('mute').checked}), o => {
   preset = o.preset; $('mb').value = o.mb; $('res').value = o.res; $('mute').checked = o.mute; $('end').value = o.end; $('start').value = o.start; refresh();
