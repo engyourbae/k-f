@@ -78,23 +78,25 @@ function keepMask(source, strength){
 }
 
 export async function openEditor(cutBlob, original, onDraft){
-  const work = await canvasOf(cutBlob, 2048), x = work.getContext('2d', {willReadFrequently:true});
+  const loaded = await canvasOf(cutBlob, 2048);
+  const copyOf = c => { const n = document.createElement('canvas'); n.width = c.width; n.height = c.height; n.getContext('2d').drawImage(c,0,0); return n; };
+  const work = copyOf(loaded), x = work.getContext('2d');
+  const replace = c => { x.clearRect(0,0,work.width,work.height); x.drawImage(c,0,0); };
   // Foto asli disamakan ukurannya persis dengan hasil potongan
-  let src, paint;
+  let src;
   if(original){
     const full = await canvasOf(original, 2048);
     src = document.createElement('canvas'); src.width = work.width; src.height = work.height;
     src.getContext('2d').drawImage(full,0,0,src.width,src.height);
-    paint = x.createPattern(src, 'no-repeat');
   }
   const d = document.createElement('dialog'); d.id = 'edit';
-  d.innerHTML = `<h3><svg class="i"><use href="#magic"/></svg> Rapikan foto</h3><div class="stage"><div class="ring" hidden></div></div>
+  d.innerHTML = `<h3><svg class="i"><use href="#magic"/></svg> Rapikan foto</h3><div class="stage"><div class="stick" hidden></div><div class="grip" hidden></div><div class="ring" hidden></div></div>
   <div class="tools">
     <label>Bersihkan otomatis: <output id="pow">0</output><input type="range" id="auto" min="0" max="100" value="0"></label>
-    <label>Besar kuas<input type="range" id="brush" min="8" max="90" value="30"></label>
+    <div class="grid2"><label>Besar kuas<input type="range" id="brush" min="4" max="90" value="24"></label><label>Panjang tongkat<input type="range" id="len" min="0" max="160" value="70"></label></div>
     <div class="grid3"><button data-m="erase" class="on">Hapus</button><button data-m="restore">Pulihkan</button><button data-m="pan">Geser</button>
     <button data-a="out">Zoom −</button><button data-a="fit">Pas layar</button><button data-a="in">Zoom +</button>
-    <button data-a="undo">Urungkan</button><button data-a="cancel">Batal</button><button data-a="save" class="on">Simpan</button></div>
+    <button data-a="dir" class="wide3">Arah tongkat: atas</button><button data-a="undo">Urungkan</button><button data-a="cancel">Batal</button><button data-a="save" class="on">Simpan</button></div>
   </div>`;
   const stage = d.querySelector('.stage'), ring = d.querySelector('.ring');
   work.className = 'cut'; stage.prepend(work); document.body.append(d);
@@ -102,7 +104,8 @@ export async function openEditor(cutBlob, original, onDraft){
   d.showModal();
   // Draf disimpan otomatis supaya editan tidak hilang kalau aplikasi ditutup
   let draftTimer;
-  const draft = () => { clearTimeout(draftTimer); draftTimer = setTimeout(() => work.toBlob(b => d.isConnected && onDraft?.(b), 'image/png'), 800); };
+  const draft = () => { clearTimeout(draftTimer); draftTimer = setTimeout(() => work.toBlob(b => d.isConnected && onDraft?.(b), 'image/png'), 2500); };
+  d.addEventListener('pointerdown', () => clearTimeout(draftTimer)); // jangan menyimpan saat sedang menyapu
   ['pointerup','click','change'].forEach(n => d.addEventListener(n, draft));
 
   // Tampilan: geser dan zoom foto, tombol tetap diam
@@ -120,29 +123,54 @@ export async function openEditor(cutBlob, original, onDraft){
 
   let mode = 'erase', last = null, pinch = null, base = null;
   const undo = [], fingers = new Map();
-  const snapshot = () => { undo.push(x.getImageData(0,0,work.width,work.height)); if(undo.length > 5) undo.shift(); };
+  const snapshot = () => { undo.push(copyOf(work)); if(undo.length > 5) undo.shift(); };
   const local = e => { const r = stage.getBoundingClientRect(); return {x:e.clientX-r.left, y:e.clientY-r.top}; };
   const brush = () => +d.querySelector('#brush').value;
   const toImage = p => ({x:(p.x-tx)/scale, y:(p.y-ty)/scale, r:brush()/2/scale});
-  const cursor = p => { ring.hidden = !p; if(p) Object.assign(ring.style, {left:p.x+'px', top:p.y+'px', width:brush()+'px', height:brush()+'px'}); };
+  // Tongkat: kuas berada sejauh tongkat dari jari supaya area yang dikerjakan terlihat
+  const DIRS = [['atas',0,-1],['kiri',-1,0],['kanan',1,0],['bawah',0,1]];
+  let dir = 0;
+  const stick = d.querySelector('.stick'), grip = d.querySelector('.grip');
+  const len = () => +d.querySelector('#len').value;
+  const end = p => ({x:p.x+DIRS[dir][1]*len(), y:p.y+DIRS[dir][2]*len()});
+  const cursor = p => {
+    ring.hidden = !p; stick.hidden = grip.hidden = !p || !len();
+    if(!p) return;
+    const t = end(p);
+    Object.assign(ring.style, {left:t.x+'px', top:t.y+'px', width:brush()+'px', height:brush()+'px'});
+    Object.assign(grip.style, {left:p.x+'px', top:p.y+'px'});
+    Object.assign(stick.style, {left:p.x+'px', top:p.y+'px', width:Math.max(0,len()-brush()/2)+'px', transform:`rotate(${Math.atan2(t.y-p.y, t.x-p.x)}rad)`});
+  };
+  // Cap kuas bertepi lembut dibuat sekali, lalu ditempel berulang
+  const soft = document.createElement('canvas'), tip = document.createElement('canvas');
+  soft.width = soft.height = tip.width = tip.height = 128;
+  const sc = soft.getContext('2d'), tc = tip.getContext('2d'), fade = sc.createRadialGradient(64,64,0,64,64,64);
+  fade.addColorStop(0,'#000'); fade.addColorStop(0.65,'#000'); fade.addColorStop(1,'rgba(0,0,0,0)');
+  sc.fillStyle = fade; sc.fillRect(0,0,128,128);
   const dab = p => {
-    x.save(); x.beginPath(); x.arc(p.x,p.y,p.r,0,7);
-    if(mode === 'restore'){ x.fillStyle = paint; x.fill(); }
-    else { x.globalCompositeOperation = 'destination-out'; x.shadowColor = '#000'; x.shadowBlur = p.r*scale*0.25; x.fill(); }
-    x.restore();
+    const size = p.r*2, left = p.x-p.r, top = p.y-p.r;
+    if(mode === 'restore'){
+      // ambil potongan kecil foto asli saja, lalu bentuk sesuai kuas
+      tc.globalCompositeOperation = 'source-over'; tc.clearRect(0,0,128,128);
+      tc.setTransform(128/size,0,0,128/size,-left*128/size,-top*128/size); tc.drawImage(src,0,0); tc.setTransform(1,0,0,1,0,0);
+      tc.globalCompositeOperation = 'destination-in'; tc.drawImage(soft,0,0);
+      x.drawImage(tip,left,top,size,size);
+    } else {
+      x.globalCompositeOperation = 'destination-out'; x.drawImage(soft,left,top,size,size); x.globalCompositeOperation = 'source-over';
+    }
   };
   const two = () => { const [a,b] = [...fingers.values()]; return {x:(a.x+b.x)/2, y:(a.y+b.y)/2, d:Math.hypot(a.x-b.x, a.y-b.y) || 1}; };
   stage.onpointerdown = e => {
     stage.setPointerCapture(e.pointerId);
     const p = local(e); fingers.set(e.pointerId, p);
     if(fingers.size === 2){
-      if(last && undo.length) x.putImageData(undo.pop(),0,0); // batalkan goresan tak sengaja
+      if(last && undo.length && mode !== 'pan') replace(undo.pop()); // batalkan goresan tak sengaja
       last = null; cursor(); pinch = two(); return;
     }
     if(fingers.size > 2) return;
     if(mode === 'pan'){ last = p; return; }
     snapshot(); base = null; d.querySelector('#auto').value = 0; d.querySelector('#pow').textContent = 0;
-    last = p; dab(toImage(p)); cursor(p);
+    last = p; dab(toImage(end(p))); cursor(p);
   };
   stage.onpointermove = e => {
     if(!fingers.has(e.pointerId)) return;
@@ -153,13 +181,16 @@ export async function openEditor(cutBlob, original, onDraft){
     if(!last) return;
     if(mode === 'pan'){ tx += p.x-last.x; ty += p.y-last.y; show(); }
     else {
-      const steps = Math.ceil(Math.hypot(p.x-last.x, p.y-last.y)/(brush()/6)) || 1;
-      for(let i = 1; i <= steps; i++) dab(toImage({x:last.x+(p.x-last.x)*i/steps, y:last.y+(p.y-last.y)*i/steps}));
+      const steps = Math.ceil(Math.hypot(p.x-last.x, p.y-last.y)/(brush()/8)) || 1;
+      for(let i = 1; i <= steps; i++) dab(toImage(end({x:last.x+(p.x-last.x)*i/steps, y:last.y+(p.y-last.y)*i/steps})));
       cursor(p);
     }
     last = p;
   };
   stage.onpointerup = stage.onpointercancel = e => { fingers.delete(e.pointerId); pinch = null; last = null; cursor(); };
+
+  const sample = () => cursor({x:stage.clientWidth/2-DIRS[dir][1]*len()/2, y:stage.clientHeight/2-DIRS[dir][2]*len()/2});
+  ['#brush','#len'].forEach(q => { const el = d.querySelector(q); el.oninput = sample; el.onchange = () => cursor(); });
 
   // Slider bersihkan otomatis: selalu dihitung dari gambar sebelum digeser
   let timer;
@@ -193,7 +224,8 @@ export async function openEditor(cutBlob, original, onDraft){
       if(b.dataset.m){ mode = b.dataset.m; d.querySelectorAll('[data-m]').forEach(y => y.classList.toggle('on', y === b)); }
       else if(a === 'in' || a === 'out') zoomAt(a === 'in' ? 1.5 : 1/1.5, stage.clientWidth/2, stage.clientHeight/2);
       else if(a === 'fit') fit();
-      else if(a === 'undo'){ clearTimeout(timer); const s = undo.pop(); if(s) x.putImageData(s,0,0); base = null; d.querySelector('#auto').value = 0; d.querySelector('#pow').textContent = 0; }
+      else if(a === 'dir'){ dir = (dir+1)%DIRS.length; b.textContent = 'Arah tongkat: '+DIRS[dir][0]; sample(); setTimeout(() => { if(!last) cursor(); }, 900); }
+      else if(a === 'undo'){ clearTimeout(timer); const s = undo.pop(); if(s) replace(s); base = null; d.querySelector('#auto').value = 0; d.querySelector('#pow').textContent = 0; }
       else close(a === 'save');
     };
   });
