@@ -84,3 +84,6 @@ textarea{resize:vertical;max-width:100%;display:block;margin:10px 0;-webkit-user
 /* Semua foto, kanvas, dan video di halaman bisa diusap untuk menggulir layar */
 main img,main canvas,main video,main figure{touch-action:manipulation!important}
 #shots{overflow-y:hidden}
+/* Popup terbuka: layar belakang dikunci di posisinya. Panel Racik filter bukan dialog, jadi tetap bebas */
+html:has(dialog[open]),html:has(dialog[open]) body{overflow:hidden}
+dialog{max-height:90dvh;overflow:auto;overscroll-behavior:contain}

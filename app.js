@@ -608,3 +608,10 @@ async function saveSession(){ if(hdBase) await put('hdsession', {base:await blob
   if(list?.length){ list.forEach(x => addShot(x.file, x.info)); select(shots()[0]); }
   navigator.storage?.persist?.();
 })();
+
+// Usapan di area gelap sekitar popup tidak menggerakkan halaman
+addEventListener('touchmove', e => {
+  if(e.target.tagName !== 'DIALOG') return;
+  const r = e.target.getBoundingClientRect(), t = e.touches[0];
+  if(t.clientX < r.left || t.clientX > r.right || t.clientY < r.top || t.clientY > r.bottom) e.preventDefault();
+}, {passive:false});
