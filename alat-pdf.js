@@ -1,3 +1,4 @@
+import {pdfMarkdown, docxMarkdown, pptxMarkdown, table} from './md.js';
 const CDN = 'https://cdn.jsdelivr.net/npm/';
 const pdflib = () => import(CDN+'pdf-lib@1.17.1/+esm');
 async function pdfjs(file){
@@ -73,42 +74,11 @@ async function lines(file){
   if(!pages.some(p => p.length)) throw new Error('PDF ini hasil scan/gambar, tidak ada teks yang bisa diambil');
   return pages;
 }
-const table = rows => {
-  if(!rows.length) return '';
-  const n = Math.max(...rows.map(r => r.length));
-  const line = r => '| '+Array.from({length:n}, (_,i) => String(r[i] ?? '').replace(/\|/g,'\\|').replace(/\s+/g,' ')).join(' | ')+' |';
-  return [line(rows[0]), '|'+' --- |'.repeat(n), ...rows.slice(1).map(line)].join('\n');
-};
-function walk(node){
-  if(node.nodeType === 3) return node.textContent;
-  const inner = () => [...node.childNodes].map(walk).join(''), tag = node.nodeName;
-  if(/^H[1-6]$/.test(tag)) return '#'.repeat(+tag[1])+' '+inner()+'\n\n';
-  if(tag === 'P') return inner()+'\n\n';
-  if(tag === 'STRONG') return `**${inner()}**`;
-  if(tag === 'LI') return (node.parentNode.nodeName === 'OL' ? '1. ' : '- ')+inner().trim()+'\n';
-  if(tag === 'UL' || tag === 'OL') return inner()+'\n';
-  if(tag === 'BR') return '\n';
-  if(tag === 'TABLE') return table([...node.rows].map(r => [...r.cells].map(c => c.textContent)))+'\n\n';
-  return inner();
-}
 export async function toMarkdown(file){
   const ext = file.name.split('.').pop().toLowerCase();
-  if(ext === 'pdf') return (await lines(file)).map((p,i) => `## Halaman ${i+1}\n\n`+p.map(c => c.join('    ')).join('\n')).join('\n\n');
-  if(ext === 'docx'){
-    const m = await import(CDN+'mammoth@1.9.0/+esm');
-    const {value} = await (m.default || m).convertToHtml({arrayBuffer:await file.arrayBuffer()}, {convertImage:(m.default || m).images.imgElement(() => Promise.resolve({src:''}))});
-    return walk(new DOMParser().parseFromString(value, 'text/html').body);
-  }
-  if(ext === 'pptx'){
-    const {unzipSync, strFromU8} = await import(CDN+'fflate@0.8.2/+esm');
-    const files = unzipSync(new Uint8Array(await file.arrayBuffer()), {filter:f => /^ppt\/slides\/slide\d+\.xml$/.test(f.name)});
-    const num = s => +s.match(/\d+\.xml/)[0].split('.')[0];
-    return Object.keys(files).sort((a,b) => num(a)-num(b)).map((name,i) => {
-      const xml = new DOMParser().parseFromString(strFromU8(files[name]), 'application/xml');
-      const text = [...xml.getElementsByTagName('a:p')].map(p => [...p.getElementsByTagName('a:t')].map(t => t.textContent).join('')).filter(Boolean);
-      return `## Slide ${i+1}\n\n${text.join('\n')}`;
-    }).join('\n\n');
-  }
+  if(ext === 'pdf') return pdfMarkdown(file);
+  if(ext === 'docx') return docxMarkdown(file);
+  if(ext === 'pptx') return pptxMarkdown(file);
   if(['xlsx','xls','csv'].includes(ext)){
     const X = await import('https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs'), book = X.read(await file.arrayBuffer());
     return book.SheetNames.map(s => `## ${s}\n\n`+table(X.utils.sheet_to_json(book.Sheets[s], {header:1, raw:false, blankrows:false}))).join('\n\n');

@@ -615,3 +615,13 @@ addEventListener('touchmove', e => {
   const r = e.target.getBoundingClientRect(), t = e.touches[0];
   if(t.clientX < r.left || t.clientX > r.right || t.clientY < r.top || t.clientY > r.bottom) e.preventDefault();
 }, {passive:false});
+
+// Setelah popup ditutup, layar kembali ke posisi sebelum popup dibuka
+let restY = scrollY, wasOpen = false;
+addEventListener('scroll', () => { if(!document.querySelector('dialog[open]')) restY = scrollY; }, {passive:true});
+addEventListener('click', () => { if(!document.querySelector('dialog[open]')) restY = scrollY; }, true);
+new MutationObserver(() => {
+  const open = !!document.querySelector('dialog[open]');
+  if(wasOpen && !open){ const y = restY; scrollTo(0,y); requestAnimationFrame(() => scrollTo(0,y)); setTimeout(() => scrollTo(0,y), 80); }
+  wasOpen = open;
+}).observe(document.body, {subtree:true, childList:true, attributes:true, attributeFilter:['open']});

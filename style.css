@@ -87,3 +87,8 @@ main img,main canvas,main video,main figure{touch-action:manipulation!important}
 /* Popup terbuka: layar belakang dikunci di posisinya. Panel Racik filter bukan dialog, jadi tetap bebas */
 html:has(dialog[open]),html:has(dialog[open]) body{overflow:hidden}
 dialog{max-height:90dvh;overflow:auto;overscroll-behavior:contain}
+/* Teks panjang (nama file) selalu turun baris, tidak keluar layar */
+html,body{max-width:100%;overflow-x:clip}
+p,h2,h3,a,span,summary,output,figcaption{overflow-wrap:anywhere;min-width:0}
+.card,.result,.row,.grid2>*,.grid3>*,.grid4>*,#toolbox,main{min-width:0;max-width:100%}
+.grid2{grid-template-columns:repeat(2,minmax(0,1fr))}.grid3{grid-template-columns:repeat(3,minmax(0,1fr))}
