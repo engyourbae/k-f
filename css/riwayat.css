@@ -1,0 +1,7 @@
+#riwayat{width:min(560px,94vw);max-height:86vh;overflow:auto}
+#riwayat .kepala{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:8px 0}
+#riwayat figure{display:grid;grid-template-columns:auto 64px 1fr auto auto;gap:8px;align-items:center;margin:8px 0}
+#riwayat figure>img,#riwayat figure>video{width:64px;height:64px;object-fit:cover}
+#riwayat figcaption{min-width:0;overflow-wrap:anywhere}#riwayat figcaption small{display:block}
+#riwayat input{width:22px;height:22px}
+@media(max-width:480px){#riwayat figure{grid-template-columns:auto 64px 1fr}#riwayat figure>button{grid-column:span 3}}
