@@ -1,68 +1,29 @@
+import init, * as rust from '../wasm/kecilin.js';
+await init();
 const CDN = 'https://cdn.jsdelivr.net/npm/';
 const canvas = (w,h) => Object.assign(document.createElement('canvas'), {width:Math.round(w), height:Math.round(h)});
 const toBlob = c => new Promise(r => c.toBlob(r,'image/jpeg',0.92));
-// Cari kertas: area terang terbesar, lalu ambil empat titik terluarnya
+// Penyambung canvas ke mesin scanner di Rust (rust/src/pindai.rs)
+const context = c => c.getContext('2d', {willReadFrequently:true});
+const pixels = c => context(c).getImageData(0,0,c.width,c.height).data;
+const paste = (px, w, h) => { const c = canvas(w,h); context(c).putImageData(new ImageData(new Uint8ClampedArray(px.buffer), w, h),0,0); return c; };
 function corners(source, sw, sh){
-  const k = 160/Math.max(sw,sh), c = canvas(sw*k, sh*k), x = c.getContext('2d', {willReadFrequently:true});
-  x.drawImage(source,0,0,c.width,c.height);
-  const d = x.getImageData(0,0,c.width,c.height).data, n = c.width*c.height, w = c.width;
-  const g = Array.from({length:n}, (_,i) => d[i*4]*0.3+d[i*4+1]*0.59+d[i*4+2]*0.11);
-  let t = g.reduce((a,b) => a+b,0)/n;
-  for(let r = 0; r < 4; r++){ const hi = g.filter(v => v > t), lo = g.filter(v => v <= t); t = (hi.reduce((a,b)=>a+b,0)/(hi.length||1) + lo.reduce((a,b)=>a+b,0)/(lo.length||1))/2; }
-  const seen = new Uint8Array(n); let best = [];
-  for(let s = 0; s < n; s++){
-    if(seen[s] || g[s] <= t) continue;
-    const stack = [s], part = []; seen[s] = 1;
-    while(stack.length){ const p = stack.pop(); part.push(p); for(const q of [p%w ? p-1 : -1, p%w < w-1 ? p+1 : -1, p-w, p+w]) if(q >= 0 && q < n && !seen[q] && g[q] > t){ seen[q] = 1; stack.push(q); } }
-    if(part.length > best.length) best = part;
-  }
-  if(best.length < n*0.15) return [[.05,.05],[.95,.05],[.95,.95],[.05,.95]].map(([a,b]) => [a*sw,b*sh]);
-  const pts = best.map(p => [p%w, p/w|0]), far = f => pts.reduce((a,b) => f(b) > f(a) ? b : a);
-  return [p => -p[0]-p[1], p => p[0]-p[1], p => p[0]+p[1], p => p[1]-p[0]].map(f => far(f).map(v => v/k));
+  const k = 160/Math.max(sw,sh), c = canvas(sw*k, sh*k);
+  context(c).drawImage(source,0,0,c.width,c.height);
+  const p = rust.sudut(pixels(c), c.width, c.height);
+  if(!p.length) return [[.05,.05],[.95,.05],[.95,.95],[.05,.95]].map(([a,b]) => [a*sw,b*sh]);
+  return [0,2,4,6].map(i => [p[i]/k, p[i+1]/k]);
 }
-// Luruskan perspektif dari empat sudut
-function warp(src, [[x0,y0],[x1,y1],[x2,y2],[x3,y3]]){
-  const len = (a,b,c,d) => Math.hypot(a-c,b-d);
-  let W = Math.max(len(x0,y0,x1,y1), len(x3,y3,x2,y2)), H = Math.max(len(x0,y0,x3,y3), len(x1,y1,x2,y2));
-  const k = Math.min(1, 3000/Math.max(W,H)), out = canvas(W*k, H*k), o = out.getContext('2d'), img = o.createImageData(out.width,out.height);
-  const sx = x0-x1+x2-x3, sy = y0-y1+y2-y3, dx1 = x1-x2, dx2 = x3-x2, dy1 = y1-y2, dy2 = y3-y2, den = dx1*dy2-dx2*dy1;
-  const g = (sx*dy2-dx2*sy)/den, h = (dx1*sy-sx*dy1)/den;
-  const s = src.getContext('2d').getImageData(0,0,src.width,src.height).data;
-  for(let j = 0; j < out.height; j++) for(let i = 0; i < out.width; i++){
-    const u = i/out.width, v = j/out.height, z = g*u+h*v+1;
-    const X = Math.max(0, Math.min(src.width-1.001, ((x1-x0+g*x1)*u + (x3-x0+h*x3)*v + x0)/z));
-    const Y = Math.max(0, Math.min(src.height-1.001, ((y1-y0+g*y1)*u + (y3-y0+h*y3)*v + y0)/z));
-    const ix = X|0, iy = Y|0, fx = X-ix, fy = Y-iy, p = (iy*src.width+ix)*4, row = src.width*4, q = (j*out.width+i)*4;
-    for(let c = 0; c < 3; c++) img.data[q+c] = (s[p+c]*(1-fx) + s[p+4+c]*fx)*(1-fy) + (s[p+row+c]*(1-fx) + s[p+row+4+c]*fx)*fy;
-    img.data[q+3] = 255;
-  }
-  o.putImageData(img,0,0); return out;
+function warp(src, pts){
+  const p = Float64Array.from(pts.flat()), [w,h] = rust.ukuran_lurus(p);
+  return paste(rust.luruskan(pixels(src), src.width, src.height, p, w, h), w, h);
 }
-// Ratakan cahaya: tiap piksel dibandingkan dengan terang kertas di sekitarnya
 function enhance(page, mode){
-  const out = canvas(page.width, page.height), o = out.getContext('2d', {willReadFrequently:true});
-  o.drawImage(page,0,0);
-  if(mode === 'color') return sharpen(out);
-  const small = canvas(24, Math.max(1, 24*page.height/page.width)); small.getContext('2d').drawImage(page,0,0,small.width,small.height);
-  const back = canvas(page.width, page.height).getContext('2d', {willReadFrequently:true});
-  back.imageSmoothingQuality = 'high'; back.drawImage(small,0,0,page.width,page.height);
-  const bg = back.getImageData(0,0,page.width,page.height).data, img = o.getImageData(0,0,page.width,page.height), d = img.data;
-  for(let i = 0; i < d.length; i += 4){
-    const gain = 235/Math.max(60, bg[i]*0.3+bg[i+1]*0.59+bg[i+2]*0.11);
-    if(mode === 'bw'){ const l = ((d[i]*0.3+d[i+1]*0.59+d[i+2]*0.11)*gain-175)*2.4+175; d[i] = d[i+1] = d[i+2] = l; }
-    else { d[i] *= gain; d[i+1] *= gain; d[i+2] *= gain; }
-  }
-  o.putImageData(img,0,0); return sharpen(out);
-}
-// Penajaman ringan untuk huruf; selisih sangat kecil (bintik) dibiarkan
-function sharpen(c){
-  const x = c.getContext('2d'), img = x.getImageData(0,0,c.width,c.height), d = img.data, s = new Uint8ClampedArray(d), row = c.width*4;
-  for(let i = row+4; i < d.length-row-4; i++){
-    if(i%4 === 3) continue;
-    const diff = s[i] - (s[i-4]+s[i+4]+s[i-row]+s[i+row])/4;
-    if(Math.abs(diff) > 3) d[i] = s[i] + diff*0.7;
-  }
-  x.putImageData(img,0,0); return c;
+  const {width:w, height:h} = page;
+  const small = canvas(24, Math.max(1, 24*h/w)); context(small).drawImage(page,0,0,small.width,small.height);
+  const back = canvas(w,h), x = context(back);
+  x.imageSmoothingQuality = 'high'; x.drawImage(small,0,0,w,h);
+  return paste(rust.terangkan(pixels(page), pixels(back), w, mode), w, h);
 }
 function scanner(card, {add, status, el, button, onClose, load, keep}){
   const video = el('video', {playsInline:true, muted:true}), overlay = el('canvas'), live = el('div', {className:'live', hidden:true});
@@ -205,7 +166,7 @@ export default {
   }},
   split:{accept:'.pdf', note:'Ambil halaman tertentu jadi PDF baru.', number:['Halaman (contoh: 1-3,5)','1','text'], run:async (files, say, range) => {
     const {PDFDocument} = await import(CDN+'pdf-lib@1.17.1/+esm'), src = await PDFDocument.load(await files[0].arrayBuffer()), doc = await PDFDocument.create();
-    const pages = range.split(',').flatMap(part => { const [a,b = a] = part.split('-').map(Number); return a >= 1 && b >= a && b <= src.getPageCount() ? Array.from({length:b-a+1}, (_,i) => a-1+i) : []; });
+    const pages = Array.from(rust.pilih_halaman(range, src.getPageCount()));
     if(!pages.length) throw new Error(`halaman tidak valid, PDF ini punya ${src.getPageCount()} halaman`);
     (await doc.copyPages(src, pages)).forEach(p => doc.addPage(p));
     return [{name:'halaman.pdf', blob:new Blob([await doc.save()], {type:'application/pdf'})}];
