@@ -13,7 +13,7 @@ const DAFTAR: [(&str, &str, &str); 18] = [
 const SITUS: [(&str, &str); 2] = [("Unduh TikTok", "https://cobalt.tools/"), ("Unduh YouTube", "https://ytmp3s.lt/")];
 
 #[derive(Default)]
-struct Umum { muat: JsValue, lihat: JsValue, run: u32, cleanups: Vec<JsValue>, aktif: Option<Rc<Alat>> }
+struct Umum { muat: JsValue, impor: JsValue, run: u32, cleanups: Vec<JsValue>, aktif: Option<Rc<Alat>> }
 thread_local!(static U: RefCell<Umum> = RefCell::default());
 
 #[derive(Default)]
@@ -40,7 +40,10 @@ async fn yakin(judul: &str, isi: &str, symbol: &str, ya: &str) -> bool {
     tunggu(popup(judul.into(), isi.into(), o).into()).await.map(|v| v.is_truthy()).unwrap_or(false)
 }
 async fn kv(mode: &str, f: impl FnOnce(&JsValue) -> JsValue) -> JsValue { di("kecilin", "kv", false, mode, f).await.unwrap_or_default() }
-fn lihat(blob: JsValue, nama: JsValue) { let f = U.with(|u| fungsi(&u.borrow().lihat)); let _ = f.call2(&JsValue::NULL, &blob, &nama); }
+fn lihat(blob: JsValue, nama: JsValue) {
+    let impor = U.with(|u| fungsi(&u.borrow().impor));
+    spawn_local(crate::pratinjau::pratinjau(blob, nama.as_string().unwrap_or_default(), impor));
+}
 
 impl Alat {
     fn simpan(&self) {
@@ -313,8 +316,8 @@ async fn buka(grup: &'static str, id: &'static str, nama: &'static str) {
 }
 
 #[wasm_bindgen]
-pub fn alat_mulai(muat: JsValue, lihat: JsValue) {
-    U.with(|u| { let mut u = u.borrow_mut(); u.muat = muat; u.lihat = lihat; });
+pub fn alat_mulai(muat: JsValue, impor: JsValue) {
+    U.with(|u| { let mut u = u.borrow_mut(); u.muat = muat; u.impor = impor; });
     menu();
     let terakhir = simpanan("tool", None);
     if let Some(&(g, id, nama)) = DAFTAR.iter().find(|x| Some(x.1) == terakhir.as_deref()) { spawn_local(buka(g, id, nama)); }

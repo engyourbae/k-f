@@ -3,7 +3,7 @@ use crate::{dom::*, halaman::pilih_halaman, pindai};
 use js_sys::{Array, Function, Promise, Reflect, Uint8Array, Uint8ClampedArray};
 use wasm_bindgen::{prelude::*, JsCast};
 
-fn baru(kelas: &str, a: &[JsValue]) -> Result<JsValue, JsValue> {
+pub(crate) fn baru(kelas: &str, a: &[JsValue]) -> Result<JsValue, JsValue> {
     Reflect::construct(&global(kelas).unchecked_into::<Function>(), &a.iter().collect::<Array>())
 }
 fn kanvas(w: f64, h: f64) -> JsValue { el("canvas", &[("width", w.round().into()), ("height", h.round().into())], &[]) }
@@ -65,7 +65,7 @@ pub fn terangkan_foto(page: JsValue, mode: &str) -> Result<JsValue, JsValue> {
 }
 
 /// Panggil fungsi JavaScript dan tunggu hasilnya, error diteruskan
-async fn janji(o: &JsValue, m: &str, a: &[JsValue]) -> Result<JsValue, JsValue> {
+pub(crate) async fn janji(o: &JsValue, m: &str, a: &[JsValue]) -> Result<JsValue, JsValue> {
     tunggu(Promise::resolve(&call_hasil(o, m, a)?).into()).await
 }
 async fn pustaka(impor: &Function, nama: &str) -> Result<JsValue, JsValue> {
