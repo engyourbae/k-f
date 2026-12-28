@@ -1,4 +1,8 @@
-import {pdfMarkdown, docxMarkdown, pptxMarkdown, table} from './md.js';
+// Pembaca dokumen ada di rust/src/bacaan.rs
+import init, {tabel as table, pdf_markdown, docx_markdown, pptx_markdown} from '../wasm/kecilin.js';
+await init();
+const impor = url => import(url);
+const pdfMarkdown = file => pdf_markdown(file, impor), docxMarkdown = file => docx_markdown(file, impor), pptxMarkdown = file => pptx_markdown(file, impor);
 const CDN = 'https://cdn.jsdelivr.net/npm/';
 const pdflib = () => import(CDN+'pdf-lib@1.17.1/+esm');
 async function pdfjs(file){
