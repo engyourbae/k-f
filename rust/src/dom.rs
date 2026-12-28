@@ -23,3 +23,8 @@ pub fn el(tag: &str, props: &[(&str, JsValue)], kids: &[JsValue]) -> JsValue {
     n
 }
 pub async fn tunggu(p: JsValue) -> Result<JsValue, JsValue> { JsFuture::from(p.unchecked_into::<Promise>()).await }
+/// Seperti call, tapi error dari JavaScript diteruskan
+pub fn call_hasil(o: &JsValue, m: &str, a: &[JsValue]) -> Result<JsValue, JsValue> {
+    let args: Array = a.iter().collect();
+    get(o, m).unchecked_into::<Function>().apply(o, &args)
+}
