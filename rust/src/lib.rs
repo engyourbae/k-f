@@ -8,6 +8,7 @@ mod db;
 mod riwayat;
 mod popup;
 mod alat;
+mod dokumen;
 mod markdown;
 
 pub(crate) fn luma(d: &[u8], i: usize) -> f32 {
