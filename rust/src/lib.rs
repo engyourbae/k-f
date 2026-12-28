@@ -6,6 +6,8 @@ mod halaman;
 mod dom;
 mod db;
 mod riwayat;
+mod popup;
+mod markdown;
 
 pub(crate) fn luma(d: &[u8], i: usize) -> f32 {
     d[i] as f32 * 0.299 + d[i + 1] as f32 * 0.587 + d[i + 2] as f32 * 0.114

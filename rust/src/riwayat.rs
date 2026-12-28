@@ -2,20 +2,19 @@
 use crate::{db::jalankan, dom::*};
 use js_sys::{Array, Date};
 use std::{cell::RefCell, collections::HashSet};
-use wasm_bindgen::{prelude::*, JsCast};
+use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::spawn_local;
 
 #[derive(Default)]
-struct Layar { dialog: JsValue, popup: JsValue, sesi: f64, pilih: HashSet<String>, urls: Vec<JsValue> }
+struct Layar { dialog: JsValue, sesi: f64, pilih: HashSet<String>, urls: Vec<JsValue> }
 thread_local!(static L: RefCell<Layar> = RefCell::default());
 
 fn teks(v: &JsValue, k: &str) -> String { get(v, k).as_string().unwrap_or_default() }
-fn popup() -> JsValue { L.with(|l| l.borrow().popup.clone()) }
 fn dialog() -> JsValue { L.with(|l| l.borrow().dialog.clone()) }
 fn tanya(judul: &str, isi: &str, ya: Option<&str>) -> JsValue {
     let mut o = vec![("symbol", JsValue::from("trash"))];
     if let Some(y) = ya { o.push(("yes", y.into())); }
-    popup().unchecked_into::<js_sys::Function>().call3(&JsValue::NULL, &judul.into(), &isi.into(), &obj(&o)).unwrap_or_default()
+    crate::popup::popup(judul.into(), isi.into(), obj(&o)).into()
 }
 fn tombol(label: &str, kelas: &str, f: impl FnMut(JsValue) + 'static) -> JsValue {
     el("button", &[("type", "button".into()), ("textContent", label.into()), ("className", kelas.into()), ("onclick", cb(f))], &[])
@@ -161,7 +160,7 @@ async fn buka_layar() {
 }
 
 #[wasm_bindgen]
-pub fn mulai(popup: JsValue) {
+pub fn mulai() {
     let store = global("sessionStorage");
     let sesi = call(&store, "getItem", &["sesi".into()]).as_string().and_then(|s| s.parse().ok()).unwrap_or_else(Date::now);
     call(&store, "setItem", &["sesi".into(), sesi.to_string().into()]);
@@ -169,7 +168,7 @@ pub fn mulai(popup: JsValue) {
     set(&dialog, "onclose", cb(|_| bebaskan()));
     let doc = global("document");
     call(&get(&doc, "body"), "append", &[dialog.clone()]);
-    L.with(|l| { let mut l = l.borrow_mut(); l.dialog = dialog; l.popup = popup; l.sesi = sesi; });
+    L.with(|l| { let mut l = l.borrow_mut(); l.dialog = dialog; l.sesi = sesi; });
     let win = js_sys::global();
     call(&win, "addEventListener", &["change".into(), cb(|e| {
         let t = get(&e, "target");
