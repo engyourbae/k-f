@@ -3,28 +3,9 @@ await init();
 const CDN = 'https://cdn.jsdelivr.net/npm/';
 const canvas = (w,h) => Object.assign(document.createElement('canvas'), {width:Math.round(w), height:Math.round(h)});
 const toBlob = c => new Promise(r => c.toBlob(r,'image/jpeg',0.92));
-// Penyambung canvas ke mesin scanner di Rust (rust/src/pindai.rs)
-const context = c => c.getContext('2d', {willReadFrequently:true});
-const pixels = c => context(c).getImageData(0,0,c.width,c.height).data;
-const paste = (px, w, h) => { const c = canvas(w,h); context(c).putImageData(new ImageData(new Uint8ClampedArray(px.buffer), w, h),0,0); return c; };
-function corners(source, sw, sh){
-  const k = 160/Math.max(sw,sh), c = canvas(sw*k, sh*k);
-  context(c).drawImage(source,0,0,c.width,c.height);
-  const p = rust.sudut(pixels(c), c.width, c.height);
-  if(!p.length) return [[.05,.05],[.95,.05],[.95,.95],[.05,.95]].map(([a,b]) => [a*sw,b*sh]);
-  return [0,2,4,6].map(i => [p[i]/k, p[i+1]/k]);
-}
-function warp(src, pts){
-  const p = Float64Array.from(pts.flat()), [w,h] = rust.ukuran_lurus(p);
-  return paste(rust.luruskan(pixels(src), src.width, src.height, p, w, h), w, h);
-}
-function enhance(page, mode){
-  const {width:w, height:h} = page;
-  const small = canvas(24, Math.max(1, 24*h/w)); context(small).drawImage(page,0,0,small.width,small.height);
-  const back = canvas(w,h), x = context(back);
-  x.imageSmoothingQuality = 'high'; x.drawImage(small,0,0,w,h);
-  return paste(rust.terangkan(pixels(page), pixels(back), w, mode), w, h);
-}
+// Pemrosesan gambar ada di rust/src/ekstra.rs
+const {sudut_foto:corners, warp_foto:warp, terangkan_foto:enhance} = rust;
+const impor = nama => import(CDN+nama+'/+esm');
 function scanner(card, {add, status, el, button, onClose, load, keep}){
   const video = el('video', {playsInline:true, muted:true}), overlay = el('canvas'), live = el('div', {className:'live', hidden:true});
   live.append(video, overlay);
@@ -153,22 +134,7 @@ function scanner(card, {add, status, el, button, onClose, load, keep}){
 }
 export default {
   scan:{note:'Foto dokumen, atur sudutnya, simpan sebagai PDF atau JPG.', custom:scanner},
-  ocr:{accept:'image/*', note:'Ambil teks dari foto (Indonesia dan Inggris). Butuh internet.', run:async (files, say) => {
-    const {createWorker} = (await import(CDN+'tesseract.js@5.1.1/+esm')).default;
-    const worker = await createWorker('ind+eng', 1, {logger:m => say(`${Math.round(m.progress*100)}%`)});
-    try{ const {data} = await worker.recognize(files[0]); return [{name:'teks.txt', blob:new Blob([data.text], {type:'text/plain'})}]; }
-    finally{ await worker.terminate(); }
-  }},
-  qr:{note:'Untuk link, nomor WA, atau teks.', text:'Tulis link atau teks', run:async (f, say, n, text) => {
-    if(!text.trim()) throw new Error('teks masih kosong');
-    const Q = await import(CDN+'qrcode@1.5.4/+esm'), url = await (Q.default || Q).toDataURL(text, {width:800, margin:2});
-    return [{name:'qr.png', blob:await (await fetch(url)).blob()}];
-  }},
-  split:{accept:'.pdf', note:'Ambil halaman tertentu jadi PDF baru.', number:['Halaman (contoh: 1-3,5)','1','text'], run:async (files, say, range) => {
-    const {PDFDocument} = await import(CDN+'pdf-lib@1.17.1/+esm'), src = await PDFDocument.load(await files[0].arrayBuffer()), doc = await PDFDocument.create();
-    const pages = Array.from(rust.pilih_halaman(range, src.getPageCount()));
-    if(!pages.length) throw new Error(`halaman tidak valid, PDF ini punya ${src.getPageCount()} halaman`);
-    (await doc.copyPages(src, pages)).forEach(p => doc.addPage(p));
-    return [{name:'halaman.pdf', blob:new Blob([await doc.save()], {type:'application/pdf'})}];
-  }}
+  ocr:{accept:'image/*', note:'Ambil teks dari foto (Indonesia dan Inggris). Butuh internet.', run:(files, say) => rust.jalankan_ocr(files, say, impor)},
+  qr:{note:'Untuk link, nomor WA, atau teks.', text:'Tulis link atau teks', run:(f, say, n, text) => rust.buat_qr(text, impor)},
+  split:{accept:'.pdf', note:'Ambil halaman tertentu jadi PDF baru.', number:['Halaman (contoh: 1-3,5)','1','text'], run:(files, say, range) => rust.ambil_halaman(files, range, impor)}
 };
