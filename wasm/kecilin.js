@@ -1,4 +1,26 @@
 /**
+ * @param {any} baris
+ * @param {number} body
+ * @returns {string}
+ */
+export function baris_markdown(baris, body) {
+    let deferred1_0;
+    let deferred1_1;
+    try {
+        const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+        wasm.baris_markdown(retptr, baris, body);
+        var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+        var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+        deferred1_0 = r0;
+        deferred1_1 = r1;
+        return getStringFromWasm0(r0, r1);
+    } finally {
+        wasm.__wbindgen_add_to_stack_pointer(16);
+        wasm.__wbindgen_export3(deferred1_0, deferred1_1, 1);
+    }
+}
+
+/**
  * @param {any} blob
  * @param {string} name
  * @param {string | null} [id]
@@ -90,6 +112,17 @@ export function detail(data, w, h, sharp, smooth, clarity) {
 }
 
 /**
+ * @param {string} name
+ * @returns {any}
+ */
+export function icon(name) {
+    const ptr0 = passStringToWasm0(name, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.icon(ptr0, len0);
+    return ret;
+}
+
+/**
  * @param {Uint8Array | number[]} s
  * @param {number} sw
  * @param {number} sh
@@ -127,11 +160,8 @@ export function luruskan(s, sw, sh, p, w, h) {
     }
 }
 
-/**
- * @param {any} popup
- */
-export function mulai(popup) {
-    wasm.mulai(popup);
+export function mulai() {
+    wasm.mulai();
 }
 
 /**
@@ -155,6 +185,28 @@ export function pilih_halaman(teks, jumlah) {
     } finally {
         wasm.__wbindgen_add_to_stack_pointer(16);
     }
+}
+
+/**
+ * @param {string} title
+ * @param {string} message
+ * @param {any} opsi
+ * @returns {Promise<any>}
+ */
+export function popup(title, message, opsi) {
+    let ptr0, len0, ptr1, len1;
+    try {
+        ptr0 = passStringToWasm0(title, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passStringToWasm0(message, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+        len1 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr1) { wasm.__wbindgen_export3(ptr1, len1 * 1, 1); }
+        if (ptr0) { wasm.__wbindgen_export3(ptr0, len0 * 1, 1); }
+        throw e;
+    }
+    const ret = wasm.popup(ptr0, len0, ptr1, len1, opsi);
+    return ret;
 }
 
 /**
@@ -217,6 +269,16 @@ export function terangkan(src, bg, w, mode) {
     } finally {
         wasm.__wbindgen_add_to_stack_pointer(16);
     }
+}
+
+/**
+ * Ukuran huruf isi = ukuran yang paling banyak dipakai
+ * @param {Array<any>} lines
+ * @returns {number}
+ */
+export function ukuran_isi(lines) {
+    const ret = wasm.ukuran_isi(lines);
+    return ret;
 }
 
 /**
@@ -286,10 +348,6 @@ function __wbg_get_imports() {
             const ret = arg0.call(arg1, arg2);
             return ret;
         }, arguments); },
-        __wbg_call_d618bf8d79b824e9: function() { return handleError(function (arg0, arg1, arg2, arg3, arg4) {
-            const ret = arg0.call(arg1, arg2, arg3, arg4);
-            return ret;
-        }, arguments); },
         __wbg_from_771a5ef3412aa473: function(arg0) {
             const ret = Array.from(arg0);
             return ret;
@@ -317,7 +375,7 @@ function __wbg_get_imports() {
                     const a = state0.a;
                     state0.a = 0;
                     try {
-                        return __wasm_bindgen_func_elem_375(a, state0.b, arg0, arg1);
+                        return __wasm_bindgen_func_elem_405(a, state0.b, arg0, arg1);
                     } finally {
                         state0.a = a;
                     }
@@ -388,13 +446,13 @@ function __wbg_get_imports() {
             return ret;
         },
         __wbindgen_generic_0000000000000001: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 36, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_488);
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 1, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_42);
             return ret;
         },
         __wbindgen_generic_0000000000000002: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 4, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_1288);
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 34, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_518);
             return ret;
         },
         __wbindgen_generic_0000000000000003: function(arg0) {
@@ -422,18 +480,18 @@ function __wbg_get_imports() {
     };
 }
 
-function __wasm_bindgen_func_elem_1288(arg0, arg1, arg2) {
-    wasm.__wasm_bindgen_func_elem_1288(arg0, arg1, arg2);
+function __wasm_bindgen_func_elem_42(arg0, arg1, arg2) {
+    wasm.__wasm_bindgen_func_elem_42(arg0, arg1, arg2);
 }
 
-function __wasm_bindgen_func_elem_375(arg0, arg1, arg2, arg3) {
-    wasm.__wasm_bindgen_func_elem_375(arg0, arg1, arg2, arg3);
+function __wasm_bindgen_func_elem_405(arg0, arg1, arg2, arg3) {
+    wasm.__wasm_bindgen_func_elem_405(arg0, arg1, arg2, arg3);
 }
 
-function __wasm_bindgen_func_elem_488(arg0, arg1, arg2) {
+function __wasm_bindgen_func_elem_518(arg0, arg1, arg2) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
-        wasm.__wasm_bindgen_func_elem_488(retptr, arg0, arg1, arg2);
+        wasm.__wasm_bindgen_func_elem_518(retptr, arg0, arg1, arg2);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         if (r1) {
