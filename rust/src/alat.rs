@@ -5,7 +5,8 @@ use std::{cell::{Cell, RefCell}, rc::Rc};
 use wasm_bindgen::{prelude::*, JsCast};
 use wasm_bindgen_futures::{future_to_promise, spawn_local};
 
-const DAFTAR: [(&str, &str, &str); 18] = [
+const DAFTAR: [(&str, &str, &str); 19] = [
+    ("studio","studio","Edit & Gabung Video"),
     ("pdf","merge","Gabung jadi PDF"),("pdf","pdfzip","Kompres PDF"),("pdf","pdf2word","PDF ke Word"),("pdf","word2pdf","Word ke PDF"),
     ("pdf","pdf2excel","PDF ke Excel"),("pdf","text","PDF, Word, Excel, PPT ke TXT / MD"),("pdf","excel2pdf","Excel ke PDF"),("media","photo","Kompres foto"),("media","mp3","MP4 ke MP3"),
     ("media","joinmp3","Gabung MP3"),("media","joinmp4","Gabung MP4"),("media","zip","Jadikan Zip"),
@@ -65,7 +66,7 @@ impl Alat {
             a.gambar();
             a.simpan();
         });
-        let opsi = obj(&[("judul", "File diunggah".into()), ("buka", buka), ("hapus", hapus)]);
+        let opsi = obj(&[("judul", "File diunggah".into()), ("kunci", format!("unggah:{}", self.id).into()), ("buka", buka), ("hapus", hapus)]);
         if self.banyak && files.len() > 1 {
             let a = self.clone();
             set(&opsi, "geser", cb(move |f| {
@@ -109,7 +110,7 @@ impl Alat {
             let nama = s(&r, "name");
             if nama.ends_with(".txt") || nama.ends_with(".md") { Array::of2(&"Salin teks".into(), &salin).into() } else { JsValue::UNDEFINED }
         }).into_js_value();
-        let opsi = obj(&[("judul", "Hasil".into()), ("buka", buka), ("hapus", hapus), ("aksi", aksi)]);
+        let opsi = obj(&[("judul", "Hasil".into()), ("kunci", format!("hasil:{}", self.id).into()), ("buka", buka), ("hapus", hapus), ("aksi", aksi)]);
         galeri(self.out.clone(), hasil.iter().collect(), opsi);
     }
     fn tambah(self: &Rc<Self>, baru: JsValue) {

@@ -1,0 +1,229 @@
+//! Render video: transisi, teks, bingkai sinema, dan campuran suara
+use crate::dom::*;
+use crate::latar::{gambar, kanvas};
+use js_sys::{Array, Error, Float32Array, Function, Promise, Reflect};
+use std::{cell::Cell, rc::Rc};
+use wasm_bindgen::{prelude::*, JsCast};
+use wasm_bindgen_futures::JsFuture;
+
+const RATE: f64 = 44100.0;
+
+pub struct Bagian { pub file: JsValue, pub mulai: f64, pub selesai: f64, pub masuk: String, pub keluar: String }
+pub struct Teks { pub isi: String, pub gaya: String, pub font: String, pub warna: String, pub ukuran: f64, pub posisi: f64, pub mulai: f64, pub selesai: f64, pub animasi: String }
+pub struct Musik { pub file: JsValue, pub volume: f64, pub jeda: f64, pub masuk: f64, pub keluar: f64, pub ulang: bool }
+pub struct Proyek { pub bagian: Vec<Bagian>, pub teks: Vec<Teks>, pub musik: Option<Musik>, pub suara_video: f64, pub durasi: f64, pub bingkai: bool, pub sisi: f64, pub fps: f64 }
+
+async fn janji(v: JsValue) -> Result<JsValue, JsValue> { JsFuture::from(Promise::resolve(&v)).await }
+async fn panggil(o: &JsValue, m: &str, a: &[JsValue]) -> Result<JsValue, JsValue> { janji(call_hasil(o, m, a)?).await }
+fn baru(k: &JsValue, a: &[JsValue]) -> Result<JsValue, JsValue> { Reflect::construct(k.unchecked_ref::<Function>(), &a.iter().collect::<Array>()) }
+fn angka(v: &JsValue) -> f64 { v.as_f64().unwrap_or(0.0) }
+fn halus(p: f64) -> f64 { let p = p.clamp(0.0, 1.0); p * p * (3.0 - 2.0 * p) }
+fn galat(m: &str) -> JsValue { Error::new(m).into() }
+
+async fn suara(file: &JsValue) -> Option<[Vec<f32>; 2]> {
+    let ctx = baru(&global("OfflineAudioContext"), &[2.into(), 1.into(), RATE.into()]).ok()?;
+    let buf = panggil(file, "arrayBuffer", &[]).await.ok()?;
+    let a = panggil(&ctx, "decodeAudioData", &[buf]).await.ok()?;
+    let n = angka(&get(&a, "numberOfChannels")) as u32;
+    Some([0, 1u32].map(|c| call(&a, "getChannelData", &[c.min(n.saturating_sub(1)).into()]).unchecked_into::<Float32Array>().to_vec()))
+}
+
+/// Teks dengan gaya; a = seberapa muncul (0..1)
+fn tulis_teks(x: &JsValue, t: &Teks, w: f64, h: f64, a: f64) {
+    let kecil = if t.gaya == "kecil" { 0.6 } else { 1.0 };
+    let px = (w.min(h) * t.ukuran / 100.0 * kecil).max(10.0);
+    let tebal = if matches!(t.gaya.as_str(), "tebal" | "3d" | "garis") { "700" } else { "400" };
+    call(x, "save", &[]);
+    set(x, "font", format!("{tebal} {px}px {}", t.font).as_str());
+    set(x, "textAlign", "center");
+    set(x, "textBaseline", "middle");
+    set(x, "lineJoin", "round");
+    set(x, "globalAlpha", a);
+    let geser = if t.animasi == "naik" { (1.0 - a) * px } else { 0.0 };
+    call(x, "translate", &[(w / 2.0).into(), (h * t.posisi / 100.0 + geser).into()]);
+    if t.animasi == "zoom" { let s = 0.6 + 0.4 * a; call(x, "scale", &[s.into(), s.into()]); }
+    let baris: Vec<&str> = t.isi.lines().collect();
+    for (i, s) in baris.iter().enumerate() {
+        let y = (i as f64 - (baris.len() as f64 - 1.0) / 2.0) * px * 1.25;
+        let isi = |dx: f64, dy: f64| { call(x, "fillText", &[(*s).into(), dx.into(), (y + dy).into(), (w * 0.92).into()]); };
+        match t.gaya.as_str() {
+            "3d" => {
+                set(x, "fillStyle", "#1b1b1b");
+                for d in (1..=(px / 9.0).ceil() as i32).rev() { isi(d as f64, d as f64); }
+            }
+            "neon" => { set(x, "shadowColor", t.warna.as_str()); set(x, "shadowBlur", px * 0.5); set(x, "fillStyle", t.warna.as_str()); isi(0.0, 0.0); }
+            "garis" => {
+                set(x, "strokeStyle", "#000"); set(x, "lineWidth", px * 0.16);
+                call(x, "strokeText", &[(*s).into(), 0.into(), y.into(), (w * 0.92).into()]);
+            }
+            "kotak" => {
+                let l = angka(&get(&call(x, "measureText", &[(*s).into()]), "width")).min(w * 0.92) + px * 0.6;
+                set(x, "fillStyle", "rgba(0,0,0,.65)");
+                call(x, "fillRect", &[(-l / 2.0).into(), (y - px * 0.65).into(), l.into(), (px * 1.3).into()]);
+            }
+            _ => { set(x, "shadowColor", "rgba(0,0,0,.6)"); set(x, "shadowBlur", px * 0.12); }
+        }
+        set(x, "fillStyle", t.warna.as_str());
+        isi(0.0, 0.0);
+    }
+    call(x, "restore", &[]);
+}
+
+fn kotak_hitam(x: &JsValue, y: f64, w: f64, h: f64) { set(x, "fillStyle", "#000"); call(x, "fillRect", &[0.into(), y.into(), w.into(), h.into()]); }
+
+struct Klip { track: JsValue, awal: f64, mulai: f64, n: usize, w: f64, h: f64 }
+
+pub async fn render(p: &Proyek, m: &JsValue, say: impl Fn(&str), batal: Rc<Cell<bool>>) -> Result<JsValue, JsValue> {
+    let fps = p.fps;
+    let mut klip = Vec::new();
+    for (i, b) in p.bagian.iter().enumerate() {
+        say(&format!("Membaca bagian {}…", i + 1));
+        let input = baru(&get(m, "Input"), &[obj(&[("formats", get(m, "ALL_FORMATS")), ("source", baru(&get(m, "BlobSource"), &[b.file.clone()])?)])])?;
+        let track = panggil(&input, "getPrimaryVideoTrack", &[]).await?;
+        if !track.is_object() { return Err(galat(&format!("Bagian {} tidak punya gambar video", i + 1))); }
+        let total = angka(&panggil(&input, "computeDuration", &[]).await?);
+        let awal = angka(&panggil(&track, "getFirstTimestamp", &[]).await?);
+        let mulai = b.mulai.clamp(0.0, total);
+        let selesai = if b.selesai > mulai { b.selesai.min(total) } else { total };
+        let n = ((selesai - mulai) * fps).round() as usize;
+        if n == 0 { return Err(galat(&format!("Bagian {}: waktu mulai dan selesai kosong", i + 1))); }
+        let w = angka(&panggil(&track, "getDisplayWidth", &[]).await?);
+        let h = angka(&panggil(&track, "getDisplayHeight", &[]).await?);
+        klip.push(Klip { track, awal, mulai, n, w, h });
+    }
+    let jumlah: usize = klip.iter().map(|k| k.n).sum();
+    let total = jumlah as f64 / fps;
+    let k = (p.sisi / klip[0].w.max(klip[0].h)).min(1.0);
+    let genap = |v: f64| ((v * k / 2.0).round() * 2.0).max(2.0);
+    let (w, h) = (genap(klip[0].w), genap(klip[0].h));
+
+    // suara: video tiap bagian lalu musik, dicampur dulu
+    say("Mencampur suara…");
+    let panjang = (total * RATE).round() as usize;
+    let mut mix = [vec![0f32; panjang], vec![0f32; panjang]];
+    let mut geser = 0usize;
+    for (b, c) in p.bagian.iter().zip(&klip) {
+        let len = (c.n as f64 / fps * RATE).round() as usize;
+        if p.suara_video > 0.0 {
+            if let Some(src) = suara(&b.file).await {
+                let dari = (c.mulai * RATE) as usize;
+                let tepi = |efek: &str| if efek == "tidak" { 0.01 } else { p.durasi } * RATE;
+                let (masuk, keluar) = (tepi(&b.masuk), tepi(&b.keluar));
+                for i in 0..len.min(panjang - geser.min(panjang)) {
+                    let g = (p.suara_video * halus(i as f64 / masuk) * halus((len - i) as f64 / keluar)) as f32;
+                    for ch in 0..2 { if let Some(v) = src[ch].get(dari + i) { mix[ch][geser + i] += v * g; } }
+                }
+            }
+        }
+        geser += len;
+    }
+    if let Some(mu) = &p.musik {
+        let src = suara(&mu.file).await.ok_or_else(|| galat("File musik tidak bisa dibaca"))?;
+        let mulai = ((mu.jeda * RATE) as usize).min(panjang);
+        let ln = src[0].len();
+        let akhir = if mu.ulang { panjang } else { panjang.min(mulai + ln) };
+        for i in mulai..akhir {
+            if ln == 0 { break; }
+            let t = i as f64;
+            let masuk = if mu.masuk > 0.0 { halus((t - mulai as f64) / (mu.masuk * RATE)) } else { 1.0 };
+            let keluar = if mu.keluar > 0.0 { halus((akhir as f64 - t) / (mu.keluar * RATE)) } else { 1.0 };
+            let g = (mu.volume * masuk * keluar) as f32;
+            for ch in 0..2 { mix[ch][i] += src[ch][(i - mulai) % ln] * g; }
+        }
+    }
+    for c in &mut mix { for v in c.iter_mut() { *v = v.clamp(-1.0, 1.0); } }
+
+    let c = kanvas(w, h);
+    let x = call(&c, "getContext", &["2d".into()]);
+    let lalu = kanvas(w, h);
+    let lx = call(&lalu, "getContext", &["2d".into()]);
+    let bersih = kanvas(w, h);
+    let bx = call(&bersih, "getContext", &["2d".into()]);
+
+    let vc = panggil(m, "getFirstEncodableVideoCodec", &[Array::of3(&"avc".into(), &"vp9".into(), &"vp8".into()).into(), obj(&[("width", w.into()), ("height", h.into())])]).await?;
+    let ac = panggil(m, "getFirstEncodableAudioCodec", &[Array::of2(&"aac".into(), &"opus".into()).into()]).await?;
+    if !vc.is_string() || !ac.is_string() { return Err(galat("HP/browser ini tidak bisa membuat video")); }
+    let target = baru(&get(m, "BufferTarget"), &[])?;
+    let format = baru(&get(m, "Mp4OutputFormat"), &[obj(&[("fastStart", "in-memory".into())])])?;
+    let out = baru(&get(m, "Output"), &[obj(&[("format", format), ("target", target.clone())])])?;
+    let video = baru(&get(m, "CanvasSource"), &[c.clone(), obj(&[("codec", vc), ("bitrate", get(m, "QUALITY_HIGH"))])])?;
+    let audio = baru(&get(m, "AudioBufferSource"), &[obj(&[("codec", ac), ("bitrate", 128000.into())])])?;
+    call_hasil(&out, "addVideoTrack", &[video.clone()])?;
+    call_hasil(&out, "addAudioTrack", &[audio.clone()])?;
+    panggil(&out, "start", &[]).await?;
+
+    let mut frame = 0usize;
+    for (bi, (b, clip)) in p.bagian.iter().zip(&klip).enumerate() {
+        let sink = baru(&get(m, "CanvasSink"), &[clip.track.clone(), obj(&[("width", w.into()), ("height", h.into()), ("fit", "contain".into()), ("poolSize", 2.into())])])?;
+        let waktu: Array = (0..clip.n).map(|i| JsValue::from(clip.awal + clip.mulai + i as f64 / fps)).collect();
+        let gen = call_hasil(&sink, "canvasesAtTimestamps", &[waktu.into()])?;
+        // efek tidak boleh lebih dari setengah panjang bagian
+        let dur = p.durasi.min(clip.n as f64 / fps / 2.0).max(1.0 / fps);
+        for i in 0..clip.n {
+            if batal.get() { let _ = panggil(&out, "cancel", &[]).await; return Err(galat("dibatalkan")); }
+            let hasil = panggil(&gen, "next", &[]).await?;
+            let isi = get(&get(&hasil, "value"), "canvas");
+            if isi.is_object() { gambar(&bx, &isi, 0.0, 0.0, w, h); }
+            let t = i as f64 / fps;
+            let sisa = (clip.n - 1 - i) as f64 / fps;
+            // 0 = tertutup penuh, 1 = normal
+            let pm = halus(t / dur);
+            let pk = halus(sisa / dur);
+            let level = |efek: &str| -> f64 {
+                let a = if b.masuk == efek { pm } else { 1.0 };
+                let z = if b.keluar == efek { pk } else { 1.0 };
+                a.min(z)
+            };
+            kotak_hitam(&x, 0.0, w, h);
+            let kabur = (1.0 - level("blur")) * w.min(h) * 0.05;
+            if kabur > 0.3 {
+                set(&x, "filter", format!("blur({kabur:.1}px)").as_str());
+                gambar(&x, &bersih, -2.0 * kabur, -2.0 * kabur, w + 4.0 * kabur, h + 4.0 * kabur);
+                set(&x, "filter", "none");
+            } else {
+                gambar(&x, &bersih, 0.0, 0.0, w, h);
+            }
+            if b.masuk == "halus" && bi > 0 && pm < 1.0 {
+                set(&x, "globalAlpha", 1.0 - pm);
+                gambar(&x, &lalu, 0.0, 0.0, w, h);
+                set(&x, "globalAlpha", 1.0);
+            }
+            let gelap = 1.0 - level("gelap");
+            if gelap > 0.0 {
+                set(&x, "globalAlpha", gelap);
+                kotak_hitam(&x, 0.0, w, h);
+                set(&x, "globalAlpha", 1.0);
+            }
+            let global_t = frame as f64 / fps;
+            let dasar = if p.bingkai { h * 0.11 * halus(global_t / 1.2) * halus((total - 1.0 / fps - global_t) / 1.2) } else { 0.0 };
+            let tirai = dasar + (h / 2.0 - dasar) * (1.0 - level("tirai"));
+            if tirai > 0.0 {
+                kotak_hitam(&x, 0.0, w, tirai.ceil());
+                kotak_hitam(&x, h - tirai.ceil(), w, tirai.ceil());
+            }
+            for tx in &p.teks {
+                let akhir = if tx.selesai > tx.mulai { tx.selesai } else { total };
+                if global_t < tx.mulai || global_t >= akhir { continue; }
+                let a = if tx.animasi == "tidak" { 1.0 } else { halus((global_t - tx.mulai) / 0.6).min(halus((akhir - global_t) / 0.6)) };
+                tulis_teks(&x, tx, w, h, a);
+            }
+            panggil(&video, "add", &[global_t.into(), (1.0 / fps).into()]).await?;
+            // suara ditambahkan per detik, sejalan dengan gambar
+            if frame % fps as usize == 0 {
+                let a = (global_t * RATE).round() as usize;
+                let z = ((global_t + 1.0) * RATE).round().min(panjang as f64) as usize;
+                if z > a {
+                    let buf = baru(&global("AudioBuffer"), &[obj(&[("numberOfChannels", 2.into()), ("length", ((z - a) as u32).into()), ("sampleRate", RATE.into())])])?;
+                    for ch in 0..2 { call(&buf, "copyToChannel", &[Float32Array::from(&mix[ch][a..z]).into(), (ch as u32).into()]); }
+                    panggil(&audio, "add", &[buf]).await?;
+                }
+                say(&format!("Membuat video {}%", frame * 100 / jumlah));
+            }
+            frame += 1;
+        }
+        gambar(&lx, &bersih, 0.0, 0.0, w, h);
+    }
+    panggil(&out, "finalize", &[]).await?;
+    let isi = Array::of1(&get(&target, "buffer"));
+    baru(&global("Blob"), &[isi.into(), obj(&[("type", "video/mp4".into())])])
+}

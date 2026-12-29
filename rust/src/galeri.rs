@@ -1,4 +1,4 @@
-//! Galeri kotak pratinjau: buka, centang, unduh, hapus terpilih, hapus semua
+//! Galeri pratinjau: lipat, tampilan kotak/besar, buka, centang, unduh, hapus
 use crate::{dom::*, popup::popup};
 use js_sys::{Array, Function, Set};
 use std::{cell::RefCell, rc::Rc};
@@ -49,7 +49,10 @@ fn hapus(list: Array, f: Function) {
     });
 }
 
-/// opsi: judul, aktif, buka(item), hapus(items), geser(item), aksi(item) -> [label, fn]
+fn ingat(k: &str) -> Option<String> { call(&global("localStorage"), "getItem", &[k.into()]).as_string() }
+fn catat_pilihan(k: &str, v: &str) { call(&global("localStorage"), "setItem", &[k.into(), v.into()]); }
+
+/// opsi: kunci, besar (tampilan awal), judul, aktif, buka(item), hapus(items), geser(item), aksi(item) -> [label, fn]
 #[wasm_bindgen]
 pub fn galeri(kotak: JsValue, items: Array, opsi: JsValue) {
     let lama = get(&kotak, "urls");
@@ -62,6 +65,20 @@ pub fn galeri(kotak: JsValue, items: Array, opsi: JsValue) {
     for x in &sisa { s.add(x); }
     if items.length() == 0 { call(&kotak, "replaceChildren", &[]); return; }
 
+    // pilihan lipat dan tampilan diingat per galeri
+    let kunci = get(&opsi, "kunci").as_string().or_else(|| get(&kotak, "id").as_string()).unwrap_or_default();
+    let (k_lipat, k_tampil) = (format!("lipat:{kunci}"), format!("tampil:{kunci}"));
+    let terlipat = ingat(&k_lipat).as_deref() == Some("1");
+    let besar = ingat(&k_tampil).map(|v| v == "besar").unwrap_or_else(|| get(&opsi, "besar").is_truthy());
+    let ulang = |label: String, kelas: &str, k: String, v: &'static str| {
+        let (kotak, items, opsi) = (kotak.clone(), items.clone(), opsi.clone());
+        tombol(&label, kelas, move |_| { catat_pilihan(&k, v); galeri(kotak.clone(), items.clone(), opsi.clone()); })
+    };
+    let judul = get(&opsi, "judul").as_string().unwrap_or_default();
+    let kepala = ulang(format!("{} {judul} ({})", if terlipat { "▸" } else { "▾" }, items.length()), "wide lipatan", k_lipat, if terlipat { "0" } else { "1" });
+    call(&kepala, "setAttribute", &["aria-expanded".into(), (!terlipat).to_string().into()]);
+    if terlipat { call(&kotak, "replaceChildren", &[kepala]); return; }
+
     let fungsi = |k: &str| get(&opsi, k).dyn_into::<Function>().ok();
     // dipanggil ulang setiap centang berubah
     let segarkan: Rc<RefCell<Box<dyn Fn()>>> = Rc::new(RefCell::new(Box::new(|| {})));
@@ -72,7 +89,9 @@ pub fn galeri(kotak: JsValue, items: Array, opsi: JsValue) {
         let thumb = if jenis.starts_with("image/") || jenis.starts_with("video/") {
             let u = url("createObjectURL", &b);
             urls.push(&u);
-            if jenis.starts_with("image/") { el("img", &[("src", u), ("alt", nama(&x).into()), ("loading", "lazy".into())], &[]) }
+            if besar && jenis.starts_with("video/") {
+                el("video", &[("src", u), ("controls", true.into()), ("playsInline", true.into()), ("preload", "metadata".into())], &[])
+            } else if jenis.starts_with("image/") { el("img", &[("src", u), ("alt", nama(&x).into()), ("loading", "lazy".into())], &[]) }
             else {
                 let src = format!("{}#t=0.1", u.as_string().unwrap_or_default());
                 el("video", &[("src", src.into()), ("muted", true.into()), ("playsInline", true.into()), ("preload", "metadata".into())], &[])
@@ -82,8 +101,10 @@ pub fn galeri(kotak: JsValue, items: Array, opsi: JsValue) {
             let ext = n.rsplit('.').next().unwrap_or("").to_uppercase();
             el("b", &[("textContent", ext.into())], &[])
         };
-        let lihat = el("button", &[("type", "button".into()), ("className", "thumb".into()), ("title", "Buka".into())], &[thumb]);
-        if let Some(f) = fungsi("buka") { let x = x.clone(); set(&lihat, "onclick", cb(move |_| { let _ = f.call1(&JsValue::NULL, &x); })); }
+        let main_video = besar && jenis.starts_with("video/");
+        let lihat = if main_video { el("div", &[("className", "thumb".into())], &[thumb]) }
+            else { el("button", &[("type", "button".into()), ("className", "thumb".into()), ("title", "Buka".into())], &[thumb]) };
+        if let Some(f) = fungsi("buka").filter(|_| !main_video) { let x = x.clone(); set(&lihat, "onclick", cb(move |_| { let _ = f.call1(&JsValue::NULL, &x); })); }
         let cek = el("input", &[("type", "checkbox".into()), ("className", "pilih".into()), ("checked", s.has(&x).into()), ("ariaLabel", format!("Pilih {}", nama(&x)).into())], &[]);
         let (c, s2, y, g) = (cek.clone(), s.clone(), x.clone(), segarkan.clone());
         set(&cek, "onchange", cb(move |_| {
@@ -93,7 +114,7 @@ pub fn galeri(kotak: JsValue, items: Array, opsi: JsValue) {
         centang.push((cek.clone(), x.clone()));
         let ukuran = get(&b, "size").as_f64().unwrap_or(0.0);
         let ukuran = if ukuran >= 1048576.0 { format!("{:.1} MB", ukuran / 1048576.0) } else { format!("{:.0} KB", ukuran / 1024.0) };
-        let kelas = if get(&opsi, "aktif") == x { "petak aktif" } else { "petak" };
+        let kelas = format!("petak{}{}", if besar { " besar" } else { "" }, if get(&opsi, "aktif") == x { " aktif" } else { "" });
         let p = el("div", &[("className", kelas.into())], &[cek, lihat,
             el("small", &[("textContent", nama(&x).into())], &[]), el("small", &[("textContent", ukuran.into())], &[])]);
         if let Some(f) = fungsi("geser") {
@@ -108,6 +129,17 @@ pub fn galeri(kotak: JsValue, items: Array, opsi: JsValue) {
                 let y = x.clone();
                 call(&p, "append", &[tombol(&label, "", move |_| { let _ = g.call1(&JsValue::NULL, &y); })]);
             }
+        }
+        if besar {
+            if main_video { if let Some(f) = fungsi("buka") {
+                let y = x.clone();
+                call(&p, "append", &[tombol("Pakai video ini", "", move |_| { let _ = f.call1(&JsValue::NULL, &y); })]);
+            } }
+            let y = x.clone();
+            let ambil = tombol("Unduh", "", move |_| unduh(&Array::of1(&y)));
+            let (y, f) = (x.clone(), fungsi("hapus"));
+            let buang = tombol("Hapus", "red", move |_| { if let Some(f) = f.clone() { hapus(Array::of1(&y), f); } });
+            call(&p, "append", &[el("div", &[("className", "grid2".into())], &[ambil, buang])]);
         }
         p
     }).collect();
@@ -141,10 +173,11 @@ pub fn galeri(kotak: JsValue, items: Array, opsi: JsValue) {
     tulis();
     *segarkan.borrow_mut() = Box::new(tulis);
 
-    let judul = get(&opsi, "judul").as_string().unwrap_or_default();
+    let tampilan = ulang(if besar { "Tampilan: besar (ganti ke kotak)" } else { "Tampilan: kotak (ganti ke besar)" }.into(), "wide", k_tampil, if besar { "kotak" } else { "besar" });
     call(&kotak, "replaceChildren", &[
-        el("h3", &[("textContent", format!("{judul} ({})", items.length()).into())], &[]),
-        el("div", &[("className", "galeri".into())], &petak),
+        kepala,
+        tampilan,
+        el("div", &[("className", if besar { "galeri satu" } else { "galeri" }.into())], &petak),
         el("div", &[("className", "grid2".into())], &[pilih_semua, unduh_dipilih, hapus_dipilih, hapus_semua]),
     ]);
 }

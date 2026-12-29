@@ -18,6 +18,8 @@ mod hd;
 mod latar;
 mod editor;
 mod media;
+mod render;
+mod studio;
 mod galeri;
 
 pub(crate) fn luma(d: &[u8], i: usize) -> f32 {
