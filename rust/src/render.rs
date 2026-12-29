@@ -11,7 +11,7 @@ const RATE: f64 = 44100.0;
 pub struct Bagian { pub file: JsValue, pub mulai: f64, pub selesai: f64, pub masuk: String, pub keluar: String }
 pub struct Teks { pub isi: String, pub gaya: String, pub font: String, pub warna: String, pub ukuran: f64, pub posisi: f64, pub mulai: f64, pub selesai: f64, pub animasi: String }
 pub struct Musik { pub file: JsValue, pub volume: f64, pub jeda: f64, pub masuk: f64, pub keluar: f64, pub ulang: bool }
-pub struct Proyek { pub bagian: Vec<Bagian>, pub teks: Vec<Teks>, pub musik: Option<Musik>, pub suara_video: f64, pub durasi: f64, pub bingkai: bool, pub sisi: f64, pub fps: f64 }
+pub struct Proyek { pub bagian: Vec<Bagian>, pub teks: Vec<Teks>, pub musik: Option<Musik>, pub suara_video: f64, pub durasi: f64, pub bingkai: bool, pub sisi: f64, pub fps: f64, pub rasio: f64 }
 
 async fn janji(v: JsValue) -> Result<JsValue, JsValue> { JsFuture::from(Promise::resolve(&v)).await }
 async fn panggil(o: &JsValue, m: &str, a: &[JsValue]) -> Result<JsValue, JsValue> { janji(call_hasil(o, m, a)?).await }
@@ -135,13 +135,19 @@ pub fn lukis(x: &JsValue, bersih: &JsValue, lalu: &JsValue, w: f64, h: f64, s: &
     }
 }
 
-struct Klip { track: JsValue, awal: f64, mulai: f64, n: usize, w: f64, h: f64 }
+struct Klip { foto: bool, track: JsValue, awal: f64, mulai: f64, n: usize, w: f64, h: f64 }
 
 pub async fn render(p: &Proyek, m: &JsValue, say: impl Fn(&str), batal: Rc<Cell<bool>>) -> Result<JsValue, JsValue> {
     let fps = p.fps;
     let mut klip = Vec::new();
     for (i, b) in p.bagian.iter().enumerate() {
         say(&format!("Membaca bagian {}…", i + 1));
+        if get(&b.file, "type").as_string().is_some_and(|t| t.starts_with("image/")) {
+            let pic = janji(call_hasil(&js_sys::global(), "createImageBitmap", &[b.file.clone()])?).await?;
+            let (w, h) = (angka(&get(&pic, "width")), angka(&get(&pic, "height")));
+            klip.push(Klip { foto: true, track: pic, awal: 0.0, mulai: 0.0, n: ((b.selesai - b.mulai).max(0.1) * fps).round() as usize, w, h });
+            continue;
+        }
         let input = baru(&get(m, "Input"), &[obj(&[("formats", get(m, "ALL_FORMATS")), ("source", baru(&get(m, "BlobSource"), &[b.file.clone()])?)])])?;
         let track = panggil(&input, "getPrimaryVideoTrack", &[]).await?;
         if !track.is_object() { return Err(galat(&format!("Bagian {} tidak punya gambar video", i + 1))); }
@@ -153,13 +159,14 @@ pub async fn render(p: &Proyek, m: &JsValue, say: impl Fn(&str), batal: Rc<Cell<
         if n == 0 { return Err(galat(&format!("Bagian {}: waktu mulai dan selesai kosong", i + 1))); }
         let w = angka(&panggil(&track, "getDisplayWidth", &[]).await?);
         let h = angka(&panggil(&track, "getDisplayHeight", &[]).await?);
-        klip.push(Klip { track, awal, mulai, n, w, h });
+        klip.push(Klip { foto: false, track, awal, mulai, n, w, h });
     }
     let jumlah: usize = klip.iter().map(|k| k.n).sum();
     let total = jumlah as f64 / fps;
-    let k = (p.sisi / klip[0].w.max(klip[0].h)).min(1.0);
+    let (bw, bh) = if p.rasio > 0.0 { (p.rasio * 1e4, 1e4) } else { (klip[0].w, klip[0].h) };
+    let k = (p.sisi / bw.max(bh)).min(1.0);
     let genap = |v: f64| ((v * k / 2.0).round() * 2.0).max(2.0);
-    let (w, h) = (genap(klip[0].w), genap(klip[0].h));
+    let (w, h) = (genap(bw), genap(bh));
 
     // suara: video tiap bagian lalu musik, dicampur dulu
     say("Mencampur suara…");
@@ -168,7 +175,7 @@ pub async fn render(p: &Proyek, m: &JsValue, say: impl Fn(&str), batal: Rc<Cell<
     let mut geser = 0usize;
     for (b, c) in p.bagian.iter().zip(&klip) {
         let len = (c.n as f64 / fps * RATE).round() as usize;
-        if p.suara_video > 0.0 {
+        if p.suara_video > 0.0 && !c.foto {
             if let Some(src) = suara(&b.file).await {
                 let dari = (c.mulai * RATE) as usize;
                 for i in 0..len.min(panjang - geser.min(panjang)) {
@@ -213,14 +220,21 @@ pub async fn render(p: &Proyek, m: &JsValue, say: impl Fn(&str), batal: Rc<Cell<
 
     let mut frame = 0usize;
     for (bi, (b, clip)) in p.bagian.iter().zip(&klip).enumerate() {
+        let gen = if clip.foto { JsValue::UNDEFINED } else {
         let sink = baru(&get(m, "CanvasSink"), &[clip.track.clone(), obj(&[("width", w.into()), ("height", h.into()), ("fit", "contain".into()), ("poolSize", 2.into())])])?;
         let waktu: Array = (0..clip.n).map(|i| JsValue::from(clip.awal + clip.mulai + i as f64 / fps)).collect();
-        let gen = call_hasil(&sink, "canvasesAtTimestamps", &[waktu.into()])?;
+        call_hasil(&sink, "canvasesAtTimestamps", &[waktu.into()])? };
         for i in 0..clip.n {
             if batal.get() { let _ = panggil(&out, "cancel", &[]).await; return Err(galat("dibatalkan")); }
-            let hasil = panggil(&gen, "next", &[]).await?;
-            let isi = get(&get(&hasil, "value"), "canvas");
-            if isi.is_object() { gambar(&bx, &isi, 0.0, 0.0, w, h); }
+            if clip.foto {
+                let k = (w / clip.w).min(h / clip.h);
+                kotak_hitam(&bx, 0.0, w, h);
+                gambar(&bx, &clip.track, (w - clip.w * k) / 2.0, (h - clip.h * k) / 2.0, clip.w * k, clip.h * k);
+            } else {
+                let hasil = panggil(&gen, "next", &[]).await?;
+                let isi = get(&get(&hasil, "value"), "canvas");
+                if isi.is_object() { gambar(&bx, &isi, 0.0, 0.0, w, h); }
+            }
             let global_t = frame as f64 / fps;
             lukis(&x, &bersih, &lalu, w, h, &Adegan { masuk: &b.masuk, keluar: &b.keluar, ada_lalu: bi > 0, t: i as f64 / fps, len: clip.n as f64 / fps,
                 global: global_t, total, langkah: 1.0 / fps, durasi: p.durasi, bingkai: p.bingkai, teks: &p.teks });
