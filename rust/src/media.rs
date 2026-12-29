@@ -101,9 +101,17 @@ pub async fn buat_zip(files: Array, impor: Function) -> Result<JsValue, JsValue>
     let data: JsValue = Object::new().into();
     for (i, f) in files.iter().enumerate() {
         let asli = teks(&f, "name");
+        let jenis = teks(&f, "type");
+        let ext = asli.rsplit('.').next().unwrap_or("").to_lowercase();
+        let folder = match jenis.split('/').next().unwrap_or("") {
+            "image" => "foto", "video" => "video", "audio" => "musik",
+            _ if matches!(ext.as_str(), "txt" | "md" | "pdf" | "doc" | "docx" | "xls" | "xlsx" | "ppt" | "pptx" | "csv") => "dokumen",
+            _ => "lainnya",
+        };
+        let asli = format!("{folder}/{asli}");
         let mut nama = asli.clone();
         let mut n = i + 1;
-        while !get(&data, &nama).is_undefined() { nama = format!("{n}-{asli}"); n += 1; }
+        while !get(&data, &nama).is_undefined() { nama = asli.replacen('/', &format!("/{n}-"), 1); n += 1; }
         set(&data, &nama, Uint8Array::new(&isi_file(&f).await?));
     }
     let zip = get(&lib, "zipSync").unchecked_into::<Function>().call2(&JsValue::NULL, &data, &obj(&[("level", 0.into())]))?;

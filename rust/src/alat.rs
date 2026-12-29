@@ -227,6 +227,10 @@ async fn buka(grup: &'static str, id: &'static str, nama: &'static str) {
             tambah(el("label", &[("className", "btn wide".into()), ("textContent", "Pilih file".into())], &[input]));
             tambah(list.clone());
             tambah(el("p", &[("className", "note".into()), ("textContent", if a.banyak { "Centang untuk memproses sebagian saja. Tanpa centang, semua diproses." } else { "Yang diproses: file yang dicentang, atau yang terbaru." }.into())], &[]));
+            if a.id == "zip" {
+                let z = a.clone();
+                tambah(crate::teksfile::panel(cb(move |f| { z.files.borrow_mut().push(f); z.gambar(); z.simpan(); }).unchecked_into()));
+            }
         }
         let opsi = get(&tool, "select");
         if opsi.is_truthy() {
