@@ -1,5 +1,5 @@
 //! Menu Alat: daftar alat, pilih file, proses, dan hasil (tersimpan walau halaman dimuat ulang)
-use crate::{db::di, dom::*, popup::popup};
+use crate::{db::di, dom::*, galeri::{galeri, terpilih}, popup::popup};
 use js_sys::{Array, Function};
 use std::{cell::{Cell, RefCell}, rc::Rc};
 use wasm_bindgen::{prelude::*, JsCast};
@@ -15,10 +15,11 @@ const SITUS: [(&str, &str); 2] = [("Unduh TikTok", "https://cobalt.tools/"), ("U
 #[derive(Default)]
 struct Umum { muat: JsValue, impor: JsValue, run: u32, cleanups: Vec<JsValue>, aktif: Option<Rc<Alat>> }
 thread_local!(static U: RefCell<Umum> = RefCell::default());
+thread_local!(static POSISI: Cell<f64> = Cell::new(0.0));
 
 #[derive(Default)]
 struct Alat { id: String, run: u32, batal: Cell<u32>, banyak: bool, teks: bool,
-    files: RefCell<Vec<JsValue>>, hasil: RefCell<Vec<JsValue>>, urutan: RefCell<Vec<Vec<JsValue>>>, urls: RefCell<Vec<JsValue>>,
+    files: RefCell<Vec<JsValue>>, hasil: RefCell<Vec<JsValue>>, urutan: RefCell<Vec<Vec<JsValue>>>,
     list: JsValue, out: JsValue, status: JsValue, go: JsValue, undo: JsValue }
 
 fn fungsi(f: &JsValue) -> Function { f.clone().unchecked_into() }
@@ -54,91 +55,62 @@ impl Alat {
     fn gambar(self: &Rc<Self>) {
         let files = self.files.borrow().clone();
         set(&self.go, "disabled", files.is_empty() && !self.teks);
-        let baris: Vec<JsValue> = files.iter().enumerate().map(|(i, f)| {
-            let nama = s(f, "name");
-            let (a, f1) = (self.clone(), f.clone());
-            let naik = tombol("↑", "", move |_| {
+        let a = self.clone();
+        let buka = cb(move |f: JsValue| lihat(f.clone(), get(&f, "name")));
+        let hapus = cb(move |list| {
+            let buang: Vec<JsValue> = Array::from(&list).iter().collect();
+            a.files.borrow_mut().retain(|x| !buang.contains(x));
+            a.urutan.borrow_mut().clear();
+            set(&a.undo, "hidden", true);
+            a.gambar();
+            a.simpan();
+        });
+        let opsi = obj(&[("judul", "File diunggah".into()), ("buka", buka), ("hapus", hapus)]);
+        if self.banyak && files.len() > 1 {
+            let a = self.clone();
+            set(&opsi, "geser", cb(move |f| {
                 let lama = a.files.borrow().clone();
+                let Some(i) = lama.iter().position(|x| *x == f).filter(|i| *i > 0) else { return };
                 a.urutan.borrow_mut().push(lama);
                 set(&a.undo, "hidden", false);
                 a.files.borrow_mut().swap(i - 1, i);
                 a.gambar();
                 a.simpan();
-            });
-            set(&naik, "disabled", i == 0);
-            let f2 = f.clone();
-            let buka = tombol("Lihat", "", move |_| lihat(f2.clone(), get(&f2, "name")));
-            let (a, n) = (self.clone(), nama.clone());
-            let hapus = tombol("✕", "", move |_| {
-                let (a, n, f) = (a.clone(), n.clone(), f1.clone());
-                spawn_local(async move {
-                    if !yakin("Hapus permanen?", &n, "trash", "Hapus").await { return; }
-                    a.files.borrow_mut().retain(|x| *x != f);
-                    a.urutan.borrow_mut().clear();
-                    set(&a.undo, "hidden", true);
-                    a.gambar();
-                    a.simpan();
-                });
-            });
-            el("div", &[("className", "row".into())], &[el("span", &[("textContent", format!("{}. {nama}", i + 1).into())], &[]), buka, naik, hapus])
-        }).collect();
-        call(&self.list, "replaceChildren", &baris);
-    }
-    fn bebaskan(&self) { for u in self.urls.take() { call(&global("URL"), "revokeObjectURL", &[u]); } }
-    fn gambar_hasil(self: &Rc<Self>) {
-        self.bebaskan();
-        let hasil = self.hasil.borrow().clone();
-        let mut kartu: Vec<JsValue> = hasil.iter().map(|r| {
-            let (nama, blob) = (s(r, "name"), get(r, "blob"));
-            let url = call(&global("URL"), "createObjectURL", &[blob.clone()]);
-            self.urls.borrow_mut().push(url.clone());
-            let (b, n) = (blob.clone(), get(r, "name"));
-            let buka = tombol("Lihat", "", move |_| lihat(b.clone(), n.clone()));
-            let unduh = el("a", &[("className", "btn".into()), ("href", url), ("download", get(r, "name")), ("textContent", "Unduh".into())], &[]);
-            let (a, x, n) = (self.clone(), r.clone(), nama.clone());
-            let hapus = tombol("Hapus", "", move |_| {
-                let (a, x, n) = (a.clone(), x.clone(), n.clone());
-                spawn_local(async move {
-                    if !yakin("Hapus permanen?", &n, "trash", "Hapus").await { return; }
-                    a.hasil.borrow_mut().retain(|y| *y != x);
-                    a.gambar_hasil();
-                    a.simpan();
-                });
-            });
-            let kb = get(&blob, "size").as_f64().unwrap_or(0.0) / 1024.0;
-            let baris = el("div", &[("className", "result".into())], &[
-                el("p", &[("textContent", format!("{nama} ({kb:.0} KB)").into())], &[]),
-                el("div", &[("className", "grid3".into())], &[buka, unduh, hapus])]);
-            if nama.ends_with(".txt") || nama.ends_with(".md") {
-                let st = self.status.clone();
-                let jenis = nama.rsplit('.').next().unwrap_or("").to_uppercase();
-                let salin = tombol(&format!("Salin teks {jenis}"), "wide", move |_| {
-                    let (st, blob) = (st.clone(), blob.clone());
-                    spawn_local(async move {
-                        let ok = match tunggu(call(&blob, "text", &[])).await {
-                            Ok(t) => tunggu(call(&get(&global("navigator"), "clipboard"), "writeText", &[t])).await.is_ok(),
-                            Err(_) => false,
-                        };
-                        tulis(&st, if ok { "Teks disalin." } else { "Gagal menyalin. Buka Lihat lalu salin manual." });
-                    });
-                });
-                call(&baris, "append", &[salin]);
-            }
-            baris
-        }).collect();
-        if hasil.len() > 1 {
-            let a = self.clone();
-            kartu.insert(0, tombol("Hapus semua hasil", "", move |_| {
-                let a = a.clone();
-                spawn_local(async move {
-                    if !yakin("Hapus permanen?", "Semua hasil di alat ini", "trash", "Hapus").await { return; }
-                    a.hasil.borrow_mut().clear();
-                    a.gambar_hasil();
-                    a.simpan();
-                });
             }));
         }
-        call(&self.out, "replaceChildren", &kartu);
+        galeri(self.list.clone(), files.iter().collect(), opsi);
+    }
+    fn bebaskan(&self) {
+        for k in [&self.list, &self.out] { galeri(k.clone(), Array::new(), JsValue::UNDEFINED); }
+    }
+    fn gambar_hasil(self: &Rc<Self>) {
+        let hasil = self.hasil.borrow().clone();
+        let a = self.clone();
+        let buka = cb(move |r: JsValue| lihat(get(&r, "blob"), get(&r, "name")));
+        let hapus = cb(move |list| {
+            let buang: Vec<JsValue> = Array::from(&list).iter().collect();
+            a.hasil.borrow_mut().retain(|x| !buang.contains(x));
+            a.gambar_hasil();
+            a.simpan();
+        });
+        // tombol salin hanya untuk hasil teks
+        let st = self.status.clone();
+        let salin = cb(move |r: JsValue| {
+            let (st, blob) = (st.clone(), get(&r, "blob"));
+            spawn_local(async move {
+                let ok = match tunggu(call(&blob, "text", &[])).await {
+                    Ok(t) => tunggu(call(&get(&global("navigator"), "clipboard"), "writeText", &[t])).await.is_ok(),
+                    Err(_) => false,
+                };
+                tulis(&st, if ok { "Teks disalin." } else { "Gagal menyalin. Buka lalu salin manual." });
+            });
+        });
+        let aksi = Closure::<dyn Fn(JsValue) -> JsValue>::new(move |r: JsValue| {
+            let nama = s(&r, "name");
+            if nama.ends_with(".txt") || nama.ends_with(".md") { Array::of2(&"Salin teks".into(), &salin).into() } else { JsValue::UNDEFINED }
+        }).into_js_value();
+        let opsi = obj(&[("judul", "Hasil".into()), ("buka", buka), ("hapus", hapus), ("aksi", aksi)]);
+        galeri(self.out.clone(), hasil.iter().collect(), opsi);
     }
     fn tambah(self: &Rc<Self>, baru: JsValue) {
         let mut semua: Vec<JsValue> = Array::from(&baru).iter().collect();
@@ -153,7 +125,10 @@ impl Alat {
 
 fn menu() {
     let judul = |t: &str| el("h2", &[("textContent", t.into())], &[]);
-    let alat: Vec<JsValue> = DAFTAR.iter().map(|&(g, id, nama)| tombol(nama, "tool", move |_| spawn_local(buka(g, id, nama)))).collect();
+    let alat: Vec<JsValue> = DAFTAR.iter().map(|&(g, id, nama)| tombol(nama, "tool", move |_| {
+        POSISI.with(|p| p.set(global("scrollY").as_f64().unwrap_or(0.0)));
+        spawn_local(buka(g, id, nama));
+    })).collect();
     let situs: Vec<JsValue> = SITUS.iter().map(|&(nama, url)| tombol(nama, "tool", move |_| spawn_local(async move {
         // persetujuan dulu sebelum membuka situs pihak ketiga
         let host = url.split('/').nth(2).unwrap_or(url);
@@ -241,14 +216,16 @@ async fn buka(grup: &'static str, id: &'static str, nama: &'static str) {
             let (x, i) = (a.clone(), input.clone());
             set(&input, "onchange", cb(move |_| {
                 let baru = Array::from(&get(&i, "files"));
-                if !x.banyak { x.files.borrow_mut().clear(); }
-                x.files.borrow_mut().extend(baru.iter());
+                // file lama tidak ditimpa; alat satu file memakai yang terbaru (di depan)
+                if x.banyak { x.files.borrow_mut().extend(baru.iter()); }
+                else { x.files.borrow_mut().splice(0..0, baru.iter()); }
                 set(&i, "value", "");
                 x.gambar();
                 x.simpan();
             }));
             tambah(el("label", &[("className", "btn wide".into()), ("textContent", "Pilih file".into())], &[input]));
             tambah(list.clone());
+            tambah(el("p", &[("className", "note".into()), ("textContent", if a.banyak { "Centang untuk memproses sebagian saja. Tanpa centang, semua diproses." } else { "Yang diproses: file yang dicentang, atau yang terbaru." }.into())], &[]));
         }
         let opsi = get(&tool, "select");
         if opsi.is_truthy() {
@@ -296,7 +273,10 @@ async fn buka(grup: &'static str, id: &'static str, nama: &'static str) {
             spawn_local(async move {
                 let y = x.clone();
                 let lapor = cb(move |t| if y.batal.get() == ke { set(&y.status, "textContent", t); });
-                let files: Array = x.files.borrow().iter().collect();
+                let semua: Array = x.files.borrow().iter().collect();
+                // yang dicentang saja; kalau tidak ada, semua (atau yang terbaru)
+                let dipilih = terpilih(&x.list, &semua);
+                let files = if dipilih.length() > 0 { dipilih } else { semua };
                 let janji = call_hasil(&tool, "run", &[files.into(), lapor, nilai, teks]);
                 let hasil = match janji { Ok(p) => tunggu(js_sys::Promise::resolve(&p).into()).await, Err(e) => Err(e) };
                 if x.batal.get() != ke { return; }
@@ -311,7 +291,10 @@ async fn buka(grup: &'static str, id: &'static str, nama: &'static str) {
     }
     a.gambar();
     a.gambar_hasil();
-    let kembali = tombol("‹ Semua alat", "", |_| { call(&global("localStorage"), "removeItem", &["tool".into()]); alat_tutup(); });
+    let kembali = tombol("‹ Semua alat", "", |_| { call(&global("localStorage"), "removeItem", &["tool".into()]);
+        alat_tutup();
+        call(&js_sys::global(), "scrollTo", &[0.into(), POSISI.with(|p| p.get()).into()]);
+    });
     call(&kotak(), "replaceChildren", &[kembali, card]);
 }
 
