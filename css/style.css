@@ -107,3 +107,17 @@ p,h2,h3,a,span,summary,output,figcaption{overflow-wrap:anywhere;min-width:0}
 input.pilih{position:absolute;top:10px;left:10px;width:24px;height:24px;z-index:1;margin:0}
 #shots input.pilih{top:16px;left:16px;width:30px;height:30px}
 body.bg #vlist{display:none}
+.card.lipat>:not(.lipatan){display:none!important}
+.galeri.satu{grid-template-columns:1fr}
+.petak.besar{gap:8px;padding:10px}
+.petak.besar .thumb{height:auto;min-height:120px;max-height:65vh}
+.petak.besar .thumb img,.petak.besar .thumb video{width:100%;height:auto;max-height:64vh;object-fit:contain}
+.petak.besar .thumb video{pointer-events:auto}
+.petak.besar .thumb img{background:repeating-conic-gradient(#ddd 0 25%,#fff 0 50%) 0 0/20px 20px}
+.petak.besar button{min-height:44px}
+.petak.besar input.pilih{width:30px;height:30px;top:18px;left:18px}
+.studio{display:flex;flex-direction:column;gap:10px}
+.studio .bagian,.studio .blok-teks{display:flex;flex-direction:column;gap:8px;padding:10px;border:2px solid currentColor;border-radius:12px;margin-bottom:8px;min-width:0}
+.studio video{width:100%;max-height:40vh;background:#000;border-radius:8px}
+.studio select,.studio input:not([type=checkbox]):not([type=range]),.studio textarea{width:100%;min-width:0;min-height:40px;box-sizing:border-box}
+.studio b{overflow-wrap:anywhere}
