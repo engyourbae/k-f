@@ -1,9 +1,11 @@
-import {draw, aiUpscale} from './hd.js';
-import {SLIDERS, DETAIL, TEMPLATES, detail, color} from './filter.js';
+import init, {draw, ai_upscale as aiUpscale, konstanta_filter, detail_foto as detail, warna_foto as color} from '../wasm/kecilin.js';
 import {refine, openEditor} from './edit.js';
 import {Input,ALL_FORMATS,BlobSource,Output,Mp4OutputFormat,BufferTarget,Conversion} from '../vendor/mediabunny.min.mjs';
 
 import {catat} from './riwayat.js';
+
+await init();
+const {SLIDERS, DETAIL, TEMPLATES} = konstanta_filter();
 
 const $ = id => document.getElementById(id);
 const video = $('video');
