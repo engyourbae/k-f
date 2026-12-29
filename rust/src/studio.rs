@@ -2,7 +2,7 @@
 //! Panel dibuat sekali, jadi isinya tetap ada saat keluar-masuk ruang.
 use crate::dom::*;
 use crate::latar::{gambar, kanvas};
-use crate::render::{tempel, perbesar, zoom_di, Kunci, gain_klip, gain_musik, lukis, render, Adegan, Bagian, Musik, Proyek, Teks};
+use crate::render::{hentak, tempel, perbesar, zoom_di, Kunci, gain_klip, gain_musik, lukis, render, Adegan, Bagian, Musik, Proyek, Teks};
 use js_sys::{Array, Function, Promise, Reflect};
 use std::{cell::{Cell, RefCell}, rc::Rc};
 use wasm_bindgen::{prelude::*, JsCast};
@@ -14,7 +14,7 @@ impl Klip { fn len(&self) -> f64 { (self.selesai - self.mulai).max(0.0) } }
 
 struct Lapis { k: Klip, di: f64, x: f64, y: f64, skala: f64 }
 
-struct St { lapis: Vec<Lapis>, sentuh: bool, zoom: JsValue, jam: f64, dt: f64, macet: u32, panel: JsValue, klip: Vec<Klip>, nomor: u32, penutup: String, t: f64, aktif: usize, pilih: usize, main: bool, layar: JsValue, bersih: JsValue, lalu: JsValue, musik: JsValue }
+struct St { beat: Vec<f64>, kilat: bool, lapis: Vec<Lapis>, sentuh: bool, zoom: JsValue, jam: f64, dt: f64, macet: u32, panel: JsValue, klip: Vec<Klip>, nomor: u32, penutup: String, t: f64, aktif: usize, pilih: usize, main: bool, layar: JsValue, bersih: JsValue, lalu: JsValue, musik: JsValue }
 type S = Rc<RefCell<St>>;
 
 thread_local! {
@@ -33,6 +33,7 @@ const HTML: &str = r##"
 <div class="layar"><canvas width="640" height="360"></canvas><p class="kosong">Tambahkan video atau foto untuk mulai mengedit</p></div>
 <div class="kendali"><button type="button" data-a="putar" class="putar" aria-label="Putar atau jeda"><svg class="i"><use href="#play"/></svg></button><input type="range" class="geser" min="0" max="0" step="0.05" value="0" aria-label="Posisi video"><span class="waktu">0:00 / 0:00</span><label class="tambah" aria-label="Tambah video atau foto"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg><input type="file" class="file-video" accept="video/*,image/*" multiple hidden></label></div>
 <div class="jalur"><div class="timeline"></div></div>
+<div class="beat"><b>Beat</b><button type="button" data-a="beat" data-v="0.5">0,5 dtk</button><button type="button" data-a="beat" data-v="1">1 dtk</button><button type="button" data-a="beat" data-v="2">2 dtk</button><button type="button" data-a="beat" data-v="titik">+ Titik di sini</button><button type="button" data-a="beat" data-v="gaya">Gaya: Zoom</button><button type="button" data-a="beat" data-v="hapus">Hapus</button><div class="titik-beat"></div></div>
 <div class="bar-lapis"></div><div class="bar-teks"></div>
 
 <div class="gudang"></div>
@@ -293,6 +294,13 @@ impl St {
             set(&sp, "textContent", format!("Lapisan · {:.1}s", l.k.len()).as_str());
             set(&get(&sp, "style"), "cssText", format!("left:{}%;width:{}%", l.di / total.max(0.1) * 100.0, l.k.len() / total.max(0.1) * 100.0).as_str());
         }
+        hentak(&konteks2d(&self.zoom), &self.zoom, angka(&self.zoom, "width"), angka(&self.zoom, "height"), self.t, &self.beat, self.kilat);
+        let titik = q(&self.panel, ".titik-beat");
+        let tanda = format!("{:?}{total:.2}", self.beat);
+        if str_(&get(&titik, "dataset"), "t") != tanda {
+            set(&get(&titik, "dataset"), "t", tanda.as_str());
+            set(&titik, "innerHTML", self.beat.iter().map(|b| format!(r#"<i style="left:{}%"></i>"#, b / total.max(0.1) * 100.0)).collect::<String>().as_str());
+        }
         lukis(&konteks2d(&self.layar), &self.zoom, &self.lalu, angka(&self.layar, "width"), angka(&self.layar, "height"), &Adegan {
             // saat dijeda, klip pertama/terakhir tetap terlihat (tidak hitam)
             masuk: if !self.main && self.t < 0.05 { "tidak" } else { &k.efek }, keluar: &keluar,
@@ -492,7 +500,7 @@ fn klip_baru(st: &mut St, file: JsValue, alamat: String) -> Klip {
 
 fn proyek(st: &St, sisi: f64) -> Proyek {
     let bagian = st.klip.iter().enumerate().map(|(i, k)| Bagian { kunci: k.kunci.clone(), dasar: k.dasar, file: k.file.clone(), mulai: k.mulai, selesai: k.selesai, masuk: k.efek.clone(), keluar: st.keluar(i) }).collect();
-    Proyek { lapis: st.lapis.iter().map(|l| crate::render::Lapis { file: l.k.file.clone(), di: l.di, mulai: l.k.mulai, selesai: l.k.selesai, x: l.x, y: l.y, skala: l.skala }).collect(), bagian, teks: st.teks(), musik: st.musik_atur(), suara_video: num(&st.panel, ".vol-video") / 100.0, durasi: num(&st.panel, ".durasi"), bingkai: cek(&st.panel, ".bingkai"), sisi, fps: num(&st.panel, ".fps"), rasio: num(&st.panel, ".rasio") }
+    Proyek { beat: st.beat.clone(), kilat: st.kilat, lapis: st.lapis.iter().map(|l| crate::render::Lapis { file: l.k.file.clone(), di: l.di, mulai: l.k.mulai, selesai: l.k.selesai, x: l.x, y: l.y, skala: l.skala }).collect(), bagian, teks: st.teks(), musik: st.musik_atur(), suara_video: num(&st.panel, ".vol-video") / 100.0, durasi: num(&st.panel, ".durasi"), bingkai: cek(&st.panel, ".bingkai"), sisi, fps: num(&st.panel, ".fps"), rasio: num(&st.panel, ".rasio") }
 }
 
 fn buat(s: &S, m: &JsValue) {
@@ -740,7 +748,7 @@ fn ubah(s: &S, t: JsValue, selesai: bool) {
 fn buat_editor(m: JsValue) -> S {
     let panel = el("div", &[("className", "studio".into()), ("innerHTML", HTML.into())], &[]);
     let audio = Reflect::construct(global("Audio").unchecked_ref::<Function>(), &Array::new()).unwrap_or(JsValue::UNDEFINED);
-    let s: S = Rc::new(RefCell::new(St { lapis: Vec::new(), sentuh: false, zoom: kanvas(640.0, 360.0), jam: 0.0, dt: 0.0, macet: 0, panel: panel.clone(), klip: Vec::new(), nomor: 0, penutup: "tidak".into(), t: 0.0, aktif: 0, pilih: 0, main: false,
+    let s: S = Rc::new(RefCell::new(St { beat: Vec::new(), kilat: false, lapis: Vec::new(), sentuh: false, zoom: kanvas(640.0, 360.0), jam: 0.0, dt: 0.0, macet: 0, panel: panel.clone(), klip: Vec::new(), nomor: 0, penutup: "tidak".into(), t: 0.0, aktif: 0, pilih: 0, main: false,
         layar: q(&panel, ".layar canvas"), bersih: kanvas(640.0, 360.0), lalu: kanvas(640.0, 360.0), musik: audio }));
     let x = s.clone();
     set(&panel, "onclick", cb(move |e| {
@@ -749,6 +757,17 @@ fn buat_editor(m: JsValue) -> S {
             if str_(&get(&t, "dataset"), "geser") == "1" { set(&get(&t, "dataset"), "geser", ""); return; } return x.borrow_mut().putar(); }
         let b = call(&t, "closest", &["button".into()]);
         if !b.is_object() { return; }
+        if str_(&get(&b, "dataset"), "a") == "beat" {
+            let mut st = x.borrow_mut();
+            let (v, total, t) = (str_(&get(&b, "dataset"), "v"), st.total(), st.t);
+            match v.as_str() {
+                "titik" => { if !st.beat.iter().any(|u| (u - t).abs() < 0.25) { st.beat.push(t); st.beat.sort_by(f64::total_cmp); } }
+                "hapus" => st.beat.clear(),
+                "gaya" => { st.kilat = !st.kilat; set(&b, "textContent", if st.kilat { "Gaya: Kilat" } else { "Gaya: Zoom" }); }
+                _ => { if let Ok(j) = v.parse::<f64>() { st.beat = (1..).map(|i| i as f64 * j).take_while(|u| *u < total).collect(); } }
+            }
+            return st.gambar_ulang();
+        }
         if str_(&get(&b, "dataset"), "a") != "turun" { return aksi(&x, &m, b); }
         let mut st = x.borrow_mut();
         let n: usize = str_(&get(&b, "dataset"), "n").parse().unwrap_or(0);
@@ -833,7 +852,7 @@ fn simpan_draf(s: &S) {
     let rasio = val(&st.panel, ".rasio");
     let musik = get(&q(&st.panel, ".file-musik"), "berkas");
     let lapis: Array = st.lapis.iter().map(|l| obj(&[("file", l.k.file.clone()), ("nama", get(&l.k.file, "name")), ("v", larik(&[l.k.mulai, l.k.selesai, l.di, l.x, l.y, l.skala]))])).collect();
-    let data = obj(&[("lapis", lapis.into()), ("klip", klip.into()), ("teks", teks.into()), ("panel", panel.into()), ("penutup", penutup.as_str().into()),
+    let data = obj(&[("beat", larik(&st.beat)), ("kilat", st.kilat.into()), ("lapis", lapis.into()), ("klip", klip.into()), ("teks", teks.into()), ("panel", panel.into()), ("penutup", penutup.as_str().into()),
         ("rasio", rasio.as_str().into()), ("bingkai", cek(&st.panel, ".bingkai").into()), ("musik", musik.clone()), ("namaMusik", get(&musik, "name"))]);
     let tanda = js_sys::JSON::stringify(&data).map(String::from).unwrap_or_default();
     if TERAKHIR.with(|t| t.replace(tanda.clone())) == tanda { return; }
@@ -864,6 +883,9 @@ async fn pulihkan(s: &S) {
             siap.push(k.id);
             st.klip.push(k);
         }
+        st.beat = Array::from(&get(&d, "beat")).iter().filter_map(|v| v.as_f64()).collect();
+        st.kilat = get(&d, "kilat").is_truthy();
+        if st.kilat { set(&q(&panel, ".beat [data-v=\"gaya\"]"), "textContent", "Gaya: Kilat"); }
         for x in Array::from(&get(&d, "lapis")).iter() {
             if !x.is_object() { continue; }
             let file = get(&x, "file");

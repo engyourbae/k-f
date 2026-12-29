@@ -52,8 +52,23 @@ pub fn tempel(x: &JsValue, src: &JsValue, w: f64, h: f64, (px, py, s): (f64, f64
     let lh = lw * sh / sw;
     gambar(x, src, w * px / 100.0 - lw / 2.0, h * py / 100.0 - lh / 2.0, lw, lh);
 }
+/// Hentakan di tiap titik beat: zoom sekejap atau kilat putih
+pub fn hentak(x: &JsValue, c: &JsValue, w: f64, h: f64, t: f64, beat: &[f64], kilat: bool) {
+    const LAMA: f64 = 0.25;
+    let Some(d) = beat.iter().map(|b| t - b).find(|d| (0.0..LAMA).contains(d)) else { return };
+    let sisa = (1.0 - d / LAMA).powi(2);
+    if kilat {
+        set(x, "globalAlpha", 0.75 * sisa);
+        set(x, "fillStyle", "#fff");
+        call(x, "fillRect", &[0.0.into(), 0.0.into(), w.into(), h.into()]);
+        set(x, "globalAlpha", 1.0);
+    } else {
+        let s = 1.0 + 0.12 * sisa;
+        gambar(x, c, -(w * s - w) / 2.0, -(h * s - h) / 2.0, w * s, h * s);
+    }
+}
 pub struct Musik { pub file: JsValue, pub volume: f64, pub jeda: f64, pub masuk: f64, pub keluar: f64, pub ulang: bool }
-pub struct Proyek { pub lapis: Vec<Lapis>, pub bagian: Vec<Bagian>, pub teks: Vec<Teks>, pub musik: Option<Musik>, pub suara_video: f64, pub durasi: f64, pub bingkai: bool, pub sisi: f64, pub fps: f64, pub rasio: f64 }
+pub struct Proyek { pub beat: Vec<f64>, pub kilat: bool, pub lapis: Vec<Lapis>, pub bagian: Vec<Bagian>, pub teks: Vec<Teks>, pub musik: Option<Musik>, pub suara_video: f64, pub durasi: f64, pub bingkai: bool, pub sisi: f64, pub fps: f64, pub rasio: f64 }
 
 async fn janji(v: JsValue) -> Result<JsValue, JsValue> { JsFuture::from(Promise::resolve(&v)).await }
 async fn panggil(o: &JsValue, m: &str, a: &[JsValue]) -> Result<JsValue, JsValue> { janji(call_hasil(o, m, a)?).await }
@@ -293,6 +308,8 @@ pub async fn render(p: &Proyek, m: &JsValue, say: impl Fn(&str), batal: Rc<Cell<
     let besar = kanvas(w, h);
     let zx = call(&besar, "getContext", &["2d".into()]);
     let mut frame = 0usize;
+    // (sink, detik akhir, zoom) klip sebelumnya
+    let mut lama: Option<(JsValue, f64, usize)> = None;
     for (bi, (b, clip)) in p.bagian.iter().zip(&klip).enumerate() {
         let gen = if clip.foto { JsValue::UNDEFINED } else {
         let sink = baru(&get(m, "CanvasSink"), &[clip.track.clone(), obj(&[("width", w.into()), ("height", h.into()), ("fit", "contain".into()), ("poolSize", 2.into())])])?;
@@ -310,6 +327,14 @@ pub async fn render(p: &Proyek, m: &JsValue, say: impl Fn(&str), batal: Rc<Cell<
                 if isi.is_object() { gambar(&bx, &isi, 0.0, 0.0, w, h); }
             }
             perbesar(&zx, &bersih, w, h, zoom_di(&b.kunci, b.dasar, clip.mulai + i as f64 / fps));
+            if let Some((sink, akhir, j)) = &lama {
+                let lewat = i as f64 / fps;
+                if b.masuk == "halus" && lewat < p.durasi {
+                    let isi = get(&panggil(sink, "getCanvas", &[(akhir + lewat).into()]).await?, "canvas");
+                    let a = &p.bagian[*j];
+                    if isi.is_object() { perbesar(&lx, &isi, w, h, zoom_di(&a.kunci, a.dasar, klip[*j].mulai + klip[*j].n as f64 / fps)); }
+                }
+            }
             let global_t = frame as f64 / fps;
             for (l, (pic, sink, awal)) in p.lapis.iter().zip(&atas) {
                 let lewat = global_t - l.di;
@@ -317,6 +342,7 @@ pub async fn render(p: &Proyek, m: &JsValue, say: impl Fn(&str), batal: Rc<Cell<
                 let src = if pic.is_object() { pic.clone() } else { get(&panggil(sink, "getCanvas", &[(awal + l.mulai + lewat).into()]).await?, "canvas") };
                 if src.is_object() { tempel(&zx, &src, w, h, (l.x, l.y, l.skala)); }
             }
+            hentak(&zx, &besar, w, h, global_t, &p.beat, p.kilat);
             lukis(&x, &besar, &lalu, w, h, &Adegan { masuk: &b.masuk, keluar: &b.keluar, ada_lalu: bi > 0, t: i as f64 / fps, len: clip.n as f64 / fps,
                 global: global_t, total, langkah: 1.0 / fps, durasi: p.durasi, bingkai: p.bingkai, teks: &p.teks });
             panggil(&video, "add", &[global_t.into(), (1.0 / fps).into()]).await?;
@@ -334,6 +360,10 @@ pub async fn render(p: &Proyek, m: &JsValue, say: impl Fn(&str), batal: Rc<Cell<
             frame += 1;
         }
         gambar(&lx, &besar, 0.0, 0.0, w, h);
+        lama = if clip.foto { None } else {
+            let sink = baru(&get(m, "CanvasSink"), &[clip.track.clone(), obj(&[("width", w.into()), ("height", h.into()), ("fit", "contain".into()), ("poolSize", 1.into())])])?;
+            Some((sink, clip.awal + clip.mulai + clip.n as f64 / fps, bi))
+        };
     }
     panggil(&out, "finalize", &[]).await?;
     let isi = Array::of1(&get(&target, "buffer"));
