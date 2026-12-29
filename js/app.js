@@ -1,4 +1,4 @@
-import init, {draw, ai_upscale as aiUpscale, konstanta_filter, detail_foto as detail, warna_foto as color, hapus_latar, batal_hapus_latar, lepas_mesin, open_editor as openEditor, galeri, pratinjau} from '../wasm/kecilin.js';
+import init, {draw, ai_upscale as aiUpscale, konstanta_filter, detail_foto as detail, warna_foto as color, hapus_latar, batal_hapus_latar, lepas_mesin, open_editor as openEditor, galeri, pratinjau, buka_tte} from '../wasm/kecilin.js';
 import {Input,ALL_FORMATS,BlobSource,Output,Mp4OutputFormat,BufferTarget,Conversion} from '../vendor/mediabunny.min.mjs';
 
 import {catat} from './riwayat.js';
@@ -672,3 +672,5 @@ new MutationObserver(() => {
   if(wasOpen && !open){ const y = restY; scrollTo(0,y); requestAnimationFrame(() => scrollTo(0,y)); setTimeout(() => scrollTo(0,y), 80); }
   wasOpen = open;
 }).observe(document.body, {subtree:true, childList:true, attributes:true, attributeFilter:['open']});
+
+document.getElementById('bukaTte').onclick = () => buka_tte();
