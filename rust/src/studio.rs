@@ -29,7 +29,7 @@ const JEDA: &str = r#"<span class="jeda-ikon"></span>"#;
 const EFEK: [(&str, &str, &str); 5] = [("tidak", r#"<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16"/></svg>"#, "Langsung"), ("halus", r#"<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/></svg>"#, "Halus"), ("gelap", r#"<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>"#, "Gelap"), ("blur", r#"<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8" stroke-dasharray="2 3"/></svg>"#, "Blur"), ("tirai", r#"<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4zM4 9h16M4 15h16"/></svg>"#, "Tirai")];
 
 const HTML: &str = r##"
-<div class="atas"><button type="button" data-a="tutup"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg> Tutup</button><span class="lapor" aria-live="polite"></span></div>
+<div class="atas"><button type="button" data-a="tutup"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg> Tutup</button><div class="urung"><button type="button" data-a="urung"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7L4 12l5 5M4 12h10a6 6 0 0 1 6 6"/></svg> Undo</button><button type="button" data-a="ulang-lagi"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 7l5 5-5 5M20 12H10a6 6 0 0 0-6 6"/></svg> Redo</button></div><span class="lapor" aria-live="polite"></span></div>
 <div class="layar"><canvas width="640" height="360"></canvas><p class="kosong">Tambahkan video atau foto untuk mulai mengedit</p></div>
 <div class="kendali"><button type="button" data-a="putar" class="putar" aria-label="Putar atau jeda"><svg class="i"><use href="#play"/></svg></button><input type="range" class="geser" min="0" max="0" step="0.05" value="0" aria-label="Posisi video"><span class="waktu">0:00 / 0:00</span><label class="tambah" aria-label="Tambah video atau foto"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg><input type="file" class="file-video" accept="video/*,image/*" multiple hidden></label></div>
 <div class="jalur"><div class="timeline"></div></div>
@@ -623,10 +623,7 @@ fn aksi(s: &S, m: &JsValue, b: JsValue) {
         }
         "hapus" => {
             st.jeda();
-            let k = st.klip.remove(p);
-            call(&k.video, "removeAttribute", &["src".into()]);
-            call(&k.video, "remove", &[]);
-            if !st.klip.iter().any(|x| x.url == k.url) { url("revokeObjectURL", &k.url.as_str().into()); }
+            st.klip.remove(p);
             if st.klip.is_empty() {
                 st.t = 0.0;
                 let x = konteks2d(&st.layar);
@@ -757,6 +754,7 @@ fn buat_editor(m: JsValue) -> S {
             if str_(&get(&t, "dataset"), "geser") == "1" { set(&get(&t, "dataset"), "geser", ""); return; } return x.borrow_mut().putar(); }
         let b = call(&t, "closest", &["button".into()]);
         if !b.is_object() { return; }
+        match str_(&get(&b, "dataset"), "a").as_str() { "urung" => return jelajah(&x, false), "ulang-lagi" => return jelajah(&x, true), _ => {} }
         if str_(&get(&b, "dataset"), "a") == "beat" {
             let mut st = x.borrow_mut();
             let (v, total, t) = (str_(&get(&b, "dataset"), "v"), st.total(), st.t);
@@ -802,6 +800,12 @@ fn buat_editor(m: JsValue) -> S {
     call(&js_sys::global(), "requestAnimationFrame", &[f]);
     pasang_geser(&s, &panel);
     pasang_lapis(&s, &panel);
+    RIWAYAT.with(|r| *r.borrow_mut() = (Vec::new(), 0));
+    // rekam sesaat setelah setiap ketukan, supaya tiap langkah bisa di-undo
+    let y = s.clone();
+    let rekam = cb(move |_| simpan_draf(&y));
+    let nanti = cb(move |_| { call(&js_sys::global(), "setTimeout", &[rekam.clone(), 80.into()]); });
+    for ev in ["click", "change", "pointerup"] { call(&panel, "addEventListener", &[ev.into(), nanti.clone()]); }
     awali(&panel);
     s.borrow_mut().gambar_ulang();
     let fonts = get(&global("document"), "fonts");
@@ -837,6 +841,7 @@ thread_local! { static TERAKHIR: std::cell::RefCell<String> = Default::default()
 /// Simpan video dan semua editan ke HP; semua klip dihapus = draf ikut terhapus
 fn simpan_draf(s: &S) {
     let Ok(st) = s.try_borrow() else { return };
+    catat(&st);
     let larik = |v: &[f64]| -> JsValue { v.iter().map(|&n| JsValue::from(n)).collect::<Array>().into() };
     let klip: Array = st.klip.iter().map(|k| obj(&[
         ("file", k.file.clone()), ("nama", get(&k.file, "name")), ("besar", get(&k.file, "size")),
@@ -902,17 +907,7 @@ async fn pulihkan(s: &S) {
         let musik = get(&d, "musik");
         if musik.is_object() { pasang_musik(&st, musik); }
     }
-    for t in larik_aman(&get(&d, "teks")).iter() {
-        let v = larik_aman(&t);
-        let blok = el("div", &[("className", "blok-teks berhalaman".into()), ("innerHTML", HTML_TEKS.into())], &[]);
-        awali(&blok);
-        set(&get(&blok, "dataset"), "hal", "1");
-        call(&q(&panel, ".daftar-teks"), "append", &[blok.clone()]);
-        for (i, k) in ISIAN_TEKS.iter().enumerate() { isi(&blok, k, &v.get(i as u32)); }
-        let tx = v.get((ISIAN_TEKS.len() + PILIHAN_TEKS.len()) as u32);
-        if tx.is_string() { isi(&blok, ".tx", &tx); }
-        for (i, k) in PILIHAN_TEKS.iter().enumerate() { pilih(&blok, k, &v.get((i + ISIAN_TEKS.len()) as u32).as_string().unwrap_or_default()); }
-    }
+    pasang_teks(&panel, &larik_aman(&get(&d, "teks")));
     let p = larik_aman(&get(&d, "panel"));
     for (i, k) in ISIAN_PANEL.iter().enumerate() { isi(&panel, k, &p.get(i as u32)); }
     set(&q(&panel, ".bingkai"), "checked", get(&d, "bingkai"));
@@ -1059,4 +1054,72 @@ fn pasang_lapis(s: &S, panel: &JsValue) {
         if let Some(l) = st.lapis.get_mut(n) { l.di = (di + (angka(&e, "clientX") - x0) / lebar * total).clamp(0.0, (total - 0.2).max(0.0)); }
     }));
     for ev in ["onpointerup", "onpointercancel"] { let g = geser.clone(); set(&bar, ev, cb(move |_| g.set((usize::MAX, 0.0, 0.0)))); }
+}
+
+fn pasang_teks(panel: &JsValue, teks: &Array) {
+    let pilih = |akar: &JsValue, kelas: &str, v: &str| { call(&q(akar, &format!("{kelas} [data-val=\"{v}\"]")), "click", &[]); };
+    let isi = |akar: &JsValue, kelas: &str, v: &JsValue| { set(&q(akar, kelas), "value", v.clone()); };
+    for t in teks.iter() {
+        let v = larik_aman(&t);
+        let blok = el("div", &[("className", "blok-teks berhalaman".into()), ("innerHTML", HTML_TEKS.into())], &[]);
+        awali(&blok);
+        set(&get(&blok, "dataset"), "hal", "1");
+        call(&q(&panel, ".daftar-teks"), "append", &[blok.clone()]);
+        for (i, k) in ISIAN_TEKS.iter().enumerate() { isi(&blok, k, &v.get(i as u32)); }
+        let tx = v.get((ISIAN_TEKS.len() + PILIHAN_TEKS.len()) as u32);
+        if tx.is_string() { isi(&blok, ".tx", &tx); }
+        for (i, k) in PILIHAN_TEKS.iter().enumerate() { pilih(&blok, k, &v.get((i + ISIAN_TEKS.len()) as u32).as_string().unwrap_or_default()); }
+    }
+}
+
+struct Rekam { klip: Vec<Klip>, lapis: Vec<(Klip, f64, f64, f64, f64)>, beat: Vec<f64>, kilat: bool, teks: Array, tanda: String }
+thread_local!(static RIWAYAT: std::cell::RefCell<(Vec<Rc<Rekam>>, usize)> = Default::default());
+
+/// Simpan keadaan sekarang ke riwayat bila ada yang berubah
+fn catat(st: &St) {
+    if st.klip.iter().any(|k| k.dur <= 0.0) { return; }
+    let teks: Vec<Vec<String>> = semua(&st.panel, ".blok-teks").iter().map(|t| ISIAN_TEKS.iter().chain(&PILIHAN_TEKS).chain(&[".tx"]).map(|k| val(t, k)).collect()).collect();
+    let klip: Vec<_> = st.klip.iter().map(|k| (k.id, k.mulai, k.selesai, &k.efek, k.dasar, &k.kunci)).collect();
+    let lapis: Vec<_> = st.lapis.iter().map(|l| (l.k.id, l.di, l.x, l.y, l.skala)).collect();
+    let tanda = format!("{klip:?}{lapis:?}{:?}{}{teks:?}", st.beat, st.kilat);
+    RIWAYAT.with(|r| {
+        let mut r = r.borrow_mut();
+        let (daftar, di) = &mut *r;
+        if daftar.get(*di).is_some_and(|x| x.tanda == tanda) || (daftar.is_empty() && st.klip.is_empty()) { return; }
+        daftar.truncate(*di + 1);
+        daftar.push(Rc::new(Rekam {
+            klip: st.klip.clone(), lapis: st.lapis.iter().map(|l| (l.k.clone(), l.di, l.x, l.y, l.skala)).collect(),
+            beat: st.beat.clone(), kilat: st.kilat,
+            teks: teks.iter().map(|t| t.iter().map(|v| JsValue::from(v.as_str())).collect::<Array>()).collect(), tanda,
+        }));
+        if daftar.len() > 60 { daftar.remove(0); }
+        *di = daftar.len() - 1;
+    });
+}
+
+/// Undo (maju = false) atau redo
+fn jelajah(s: &S, maju: bool) {
+    let Ok(mut st) = s.try_borrow_mut() else { return };
+    catat(&st);
+    let rekam = RIWAYAT.with(|r| {
+        let mut r = r.borrow_mut();
+        let n = if maju { r.1 + 1 } else { r.1.checked_sub(1)? };
+        let x = r.0.get(n)?.clone();
+        r.1 = n;
+        Some(x)
+    });
+    let Some(x) = rekam else { return status(if maju { "Tidak ada yang bisa di-redo." } else { "Tidak ada yang bisa di-undo." }) };
+    st.jeda();
+    st.klip = x.klip.clone();
+    st.lapis = x.lapis.iter().map(|(k, di, a, b, c)| Lapis { k: k.clone(), di: *di, x: *a, y: *b, skala: *c }).collect();
+    st.beat = x.beat.clone();
+    st.kilat = x.kilat;
+    st.pilih = st.pilih.min(st.klip.len().saturating_sub(1));
+    st.aktif = st.aktif.min(st.klip.len().saturating_sub(1));
+    st.t = st.t.min(st.total());
+    let panel = st.panel.clone();
+    drop(st);
+    for k in [".daftar-teks", ".bar-lapis"] { call(&q(&panel, k), "replaceChildren", &[]); }
+    pasang_teks(&panel, &x.teks);
+    s.borrow_mut().gambar_ulang();
 }
