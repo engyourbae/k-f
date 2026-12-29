@@ -17,7 +17,7 @@ async fn janji(v: JsValue) -> Result<JsValue, JsValue> { JsFuture::from(Promise:
 async fn panggil(o: &JsValue, m: &str, a: &[JsValue]) -> Result<JsValue, JsValue> { janji(call_hasil(o, m, a)?).await }
 fn baru(k: &JsValue, a: &[JsValue]) -> Result<JsValue, JsValue> { Reflect::construct(k.unchecked_ref::<Function>(), &a.iter().collect::<Array>()) }
 fn angka(v: &JsValue) -> f64 { v.as_f64().unwrap_or(0.0) }
-fn halus(p: f64) -> f64 { let p = p.clamp(0.0, 1.0); p * p * (3.0 - 2.0 * p) }
+pub fn halus(p: f64) -> f64 { let p = p.clamp(0.0, 1.0); p * p * (3.0 - 2.0 * p) }
 fn galat(m: &str) -> JsValue { Error::new(m).into() }
 
 async fn suara(file: &JsValue) -> Option<[Vec<f32>; 2]> {
@@ -71,6 +71,67 @@ fn tulis_teks(x: &JsValue, t: &Teks, w: f64, h: f64, a: f64) {
 
 fn kotak_hitam(x: &JsValue, y: f64, w: f64, h: f64) { set(x, "fillStyle", "#000"); call(x, "fillRect", &[0.into(), y.into(), w.into(), h.into()]); }
 
+/// Volume suara klip pada detik t dari klip sepanjang len
+pub fn gain_klip(masuk: &str, keluar: &str, durasi: f64, t: f64, len: f64) -> f64 {
+    let tepi = |efek: &str| if efek == "tidak" { 0.01 } else { durasi };
+    halus(t / tepi(masuk)) * halus((len - t) / tepi(keluar))
+}
+
+/// Volume musik pada detik t; mulai/akhir = rentang musik di video
+pub fn gain_musik(mu: &Musik, t: f64, mulai: f64, akhir: f64) -> f64 {
+    let masuk = if mu.masuk > 0.0 { halus((t - mulai) / mu.masuk) } else { 1.0 };
+    let keluar = if mu.keluar > 0.0 { halus((akhir - t) / mu.keluar) } else { 1.0 };
+    mu.volume * masuk * keluar
+}
+
+pub struct Adegan<'a> { pub masuk: &'a str, pub keluar: &'a str, pub ada_lalu: bool, pub t: f64, pub len: f64, pub global: f64, pub total: f64, pub langkah: f64, pub durasi: f64, pub bingkai: bool, pub teks: &'a [Teks] }
+
+/// Satu gambar jadi: dipakai pratinjau dan ekspor supaya hasilnya sama
+pub fn lukis(x: &JsValue, bersih: &JsValue, lalu: &JsValue, w: f64, h: f64, s: &Adegan) {
+    // efek tidak boleh lebih dari setengah panjang klip
+    let dur = s.durasi.min(s.len / 2.0).max(s.langkah);
+    // 0 = tertutup penuh, 1 = normal
+    let pm = halus(s.t / dur);
+    let pk = halus((s.len - s.langkah - s.t) / dur);
+    let level = |efek: &str| -> f64 {
+        let a = if s.masuk == efek { pm } else { 1.0 };
+        let z = if s.keluar == efek { pk } else { 1.0 };
+        a.min(z)
+    };
+    kotak_hitam(x, 0.0, w, h);
+    let kabur = (1.0 - level("blur")) * w.min(h) * 0.05;
+    if kabur > 0.3 {
+        set(x, "filter", format!("blur({kabur:.1}px)").as_str());
+        gambar(x, bersih, -2.0 * kabur, -2.0 * kabur, w + 4.0 * kabur, h + 4.0 * kabur);
+        set(x, "filter", "none");
+    } else {
+        gambar(x, bersih, 0.0, 0.0, w, h);
+    }
+    if s.masuk == "halus" && s.ada_lalu && pm < 1.0 {
+        set(x, "globalAlpha", 1.0 - pm);
+        gambar(x, lalu, 0.0, 0.0, w, h);
+        set(x, "globalAlpha", 1.0);
+    }
+    let gelap = 1.0 - level("gelap");
+    if gelap > 0.0 {
+        set(x, "globalAlpha", gelap);
+        kotak_hitam(x, 0.0, w, h);
+        set(x, "globalAlpha", 1.0);
+    }
+    let dasar = if s.bingkai { h * 0.11 * halus(s.global / 1.2) * halus((s.total - s.langkah - s.global) / 1.2) } else { 0.0 };
+    let tirai = dasar + (h / 2.0 - dasar) * (1.0 - level("tirai"));
+    if tirai > 0.0 {
+        kotak_hitam(x, 0.0, w, tirai.ceil());
+        kotak_hitam(x, h - tirai.ceil(), w, tirai.ceil());
+    }
+    for tx in s.teks {
+        let akhir = if tx.selesai > tx.mulai { tx.selesai } else { s.total };
+        if s.global < tx.mulai || s.global >= akhir { continue; }
+        let a = if tx.animasi == "tidak" { 1.0 } else { halus((s.global - tx.mulai) / 0.6).min(halus((akhir - s.global) / 0.6)) };
+        tulis_teks(x, tx, w, h, a);
+    }
+}
+
 struct Klip { track: JsValue, awal: f64, mulai: f64, n: usize, w: f64, h: f64 }
 
 pub async fn render(p: &Proyek, m: &JsValue, say: impl Fn(&str), batal: Rc<Cell<bool>>) -> Result<JsValue, JsValue> {
@@ -107,10 +168,8 @@ pub async fn render(p: &Proyek, m: &JsValue, say: impl Fn(&str), batal: Rc<Cell<
         if p.suara_video > 0.0 {
             if let Some(src) = suara(&b.file).await {
                 let dari = (c.mulai * RATE) as usize;
-                let tepi = |efek: &str| if efek == "tidak" { 0.01 } else { p.durasi } * RATE;
-                let (masuk, keluar) = (tepi(&b.masuk), tepi(&b.keluar));
                 for i in 0..len.min(panjang - geser.min(panjang)) {
-                    let g = (p.suara_video * halus(i as f64 / masuk) * halus((len - i) as f64 / keluar)) as f32;
+                    let g = (p.suara_video * gain_klip(&b.masuk, &b.keluar, p.durasi, i as f64 / RATE, len as f64 / RATE)) as f32;
                     for ch in 0..2 { if let Some(v) = src[ch].get(dari + i) { mix[ch][geser + i] += v * g; } }
                 }
             }
@@ -124,10 +183,7 @@ pub async fn render(p: &Proyek, m: &JsValue, say: impl Fn(&str), batal: Rc<Cell<
         let akhir = if mu.ulang { panjang } else { panjang.min(mulai + ln) };
         for i in mulai..akhir {
             if ln == 0 { break; }
-            let t = i as f64;
-            let masuk = if mu.masuk > 0.0 { halus((t - mulai as f64) / (mu.masuk * RATE)) } else { 1.0 };
-            let keluar = if mu.keluar > 0.0 { halus((akhir as f64 - t) / (mu.keluar * RATE)) } else { 1.0 };
-            let g = (mu.volume * masuk * keluar) as f32;
+            let g = gain_musik(mu, i as f64 / RATE, mulai as f64 / RATE, akhir as f64 / RATE) as f32;
             for ch in 0..2 { mix[ch][i] += src[ch][(i - mulai) % ln] * g; }
         }
     }
@@ -157,56 +213,14 @@ pub async fn render(p: &Proyek, m: &JsValue, say: impl Fn(&str), batal: Rc<Cell<
         let sink = baru(&get(m, "CanvasSink"), &[clip.track.clone(), obj(&[("width", w.into()), ("height", h.into()), ("fit", "contain".into()), ("poolSize", 2.into())])])?;
         let waktu: Array = (0..clip.n).map(|i| JsValue::from(clip.awal + clip.mulai + i as f64 / fps)).collect();
         let gen = call_hasil(&sink, "canvasesAtTimestamps", &[waktu.into()])?;
-        // efek tidak boleh lebih dari setengah panjang bagian
-        let dur = p.durasi.min(clip.n as f64 / fps / 2.0).max(1.0 / fps);
         for i in 0..clip.n {
             if batal.get() { let _ = panggil(&out, "cancel", &[]).await; return Err(galat("dibatalkan")); }
             let hasil = panggil(&gen, "next", &[]).await?;
             let isi = get(&get(&hasil, "value"), "canvas");
             if isi.is_object() { gambar(&bx, &isi, 0.0, 0.0, w, h); }
-            let t = i as f64 / fps;
-            let sisa = (clip.n - 1 - i) as f64 / fps;
-            // 0 = tertutup penuh, 1 = normal
-            let pm = halus(t / dur);
-            let pk = halus(sisa / dur);
-            let level = |efek: &str| -> f64 {
-                let a = if b.masuk == efek { pm } else { 1.0 };
-                let z = if b.keluar == efek { pk } else { 1.0 };
-                a.min(z)
-            };
-            kotak_hitam(&x, 0.0, w, h);
-            let kabur = (1.0 - level("blur")) * w.min(h) * 0.05;
-            if kabur > 0.3 {
-                set(&x, "filter", format!("blur({kabur:.1}px)").as_str());
-                gambar(&x, &bersih, -2.0 * kabur, -2.0 * kabur, w + 4.0 * kabur, h + 4.0 * kabur);
-                set(&x, "filter", "none");
-            } else {
-                gambar(&x, &bersih, 0.0, 0.0, w, h);
-            }
-            if b.masuk == "halus" && bi > 0 && pm < 1.0 {
-                set(&x, "globalAlpha", 1.0 - pm);
-                gambar(&x, &lalu, 0.0, 0.0, w, h);
-                set(&x, "globalAlpha", 1.0);
-            }
-            let gelap = 1.0 - level("gelap");
-            if gelap > 0.0 {
-                set(&x, "globalAlpha", gelap);
-                kotak_hitam(&x, 0.0, w, h);
-                set(&x, "globalAlpha", 1.0);
-            }
             let global_t = frame as f64 / fps;
-            let dasar = if p.bingkai { h * 0.11 * halus(global_t / 1.2) * halus((total - 1.0 / fps - global_t) / 1.2) } else { 0.0 };
-            let tirai = dasar + (h / 2.0 - dasar) * (1.0 - level("tirai"));
-            if tirai > 0.0 {
-                kotak_hitam(&x, 0.0, w, tirai.ceil());
-                kotak_hitam(&x, h - tirai.ceil(), w, tirai.ceil());
-            }
-            for tx in &p.teks {
-                let akhir = if tx.selesai > tx.mulai { tx.selesai } else { total };
-                if global_t < tx.mulai || global_t >= akhir { continue; }
-                let a = if tx.animasi == "tidak" { 1.0 } else { halus((global_t - tx.mulai) / 0.6).min(halus((akhir - global_t) / 0.6)) };
-                tulis_teks(&x, tx, w, h, a);
-            }
+            lukis(&x, &bersih, &lalu, w, h, &Adegan { masuk: &b.masuk, keluar: &b.keluar, ada_lalu: bi > 0, t: i as f64 / fps, len: clip.n as f64 / fps,
+                global: global_t, total, langkah: 1.0 / fps, durasi: p.durasi, bingkai: p.bingkai, teks: &p.teks });
             panggil(&video, "add", &[global_t.into(), (1.0 / fps).into()]).await?;
             // suara ditambahkan per detik, sejalan dengan gambar
             if frame % fps as usize == 0 {
