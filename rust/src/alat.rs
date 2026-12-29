@@ -80,6 +80,13 @@ impl Alat {
             }));
         }
         galeri(self.list.clone(), files.iter().collect(), opsi);
+        if self.id == "zip" {
+            let kotak = call(&get(&self.list, "parentElement"), "querySelector", &[".folder-zip".into()]);
+            if kotak.is_object() {
+                let a = self.clone();
+                crate::folder::gambar(&kotak, &self.list, &files.iter().collect(), cb(move |_| a.gambar()).unchecked_into());
+            }
+        }
     }
     fn bebaskan(&self) {
         for k in [&self.list, &self.out] { galeri(k.clone(), Array::new(), JsValue::UNDEFINED); }
@@ -228,8 +235,10 @@ async fn buka(grup: &'static str, id: &'static str, nama: &'static str) {
             tambah(list.clone());
             tambah(el("p", &[("className", "note".into()), ("textContent", if a.banyak { "Centang untuk memproses sebagian saja. Tanpa centang, semua diproses." } else { "Yang diproses: file yang dicentang, atau yang terbaru." }.into())], &[]));
             if a.id == "zip" {
+                tambah(el("div", &[("className", "folder-zip".into())], &[]));
                 let z = a.clone();
                 tambah(crate::teksfile::panel(cb(move |f| { z.files.borrow_mut().push(f); z.gambar(); z.simpan(); }).unchecked_into()));
+                a.gambar();
             }
         }
         let opsi = get(&tool, "select");

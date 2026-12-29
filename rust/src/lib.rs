@@ -20,6 +20,7 @@ mod editor;
 mod media;
 mod render;
 mod studio;
+mod folder;
 mod teksfile;
 mod galeri;
 
