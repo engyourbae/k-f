@@ -8,7 +8,27 @@ use wasm_bindgen_futures::JsFuture;
 
 const RATE: f64 = 44100.0;
 
-pub struct Bagian { pub file: JsValue, pub mulai: f64, pub selesai: f64, pub masuk: String, pub keluar: String }
+/// Titik kunci zoom: (detik di file asal, besar, posisi x, posisi y)
+pub type Kunci = (f64, f64, f64, f64);
+pub struct Bagian { pub kunci: Vec<Kunci>, pub dasar: (f64, f64, f64), pub file: JsValue, pub mulai: f64, pub selesai: f64, pub masuk: String, pub keluar: String }
+/// Zoom pada detik s: diperhalus di antara dua titik kunci
+pub fn zoom_di(kunci: &[Kunci], dasar: (f64, f64, f64), s: f64) -> (f64, f64, f64) {
+    let (Some(a), Some(z)) = (kunci.first(), kunci.last()) else { return dasar };
+    if s <= a.0 { return (a.1, a.2, a.3); }
+    for w in kunci.windows(2) {
+        let (a, b) = (w[0], w[1]);
+        if s <= b.0 {
+            let p = halus((s - a.0) / (b.0 - a.0).max(0.001));
+            return (a.1 + (b.1 - a.1) * p, a.2 + (b.2 - a.2) * p, a.3 + (b.3 - a.3) * p);
+        }
+    }
+    (z.1, z.2, z.3)
+}
+pub fn perbesar(x: &JsValue, src: &JsValue, w: f64, h: f64, (z, px, py): (f64, f64, f64)) {
+    kotak_hitam(x, 0.0, w, h);
+    gambar(x, src, (w - w * z) * px, (h - h * z) * py, w * z, h * z);
+}
+
 pub struct Teks { pub isi: String, pub gaya: String, pub font: String, pub warna: String, pub ukuran: f64, pub posisi: f64, pub mulai: f64, pub selesai: f64, pub animasi: String }
 pub struct Musik { pub file: JsValue, pub volume: f64, pub jeda: f64, pub masuk: f64, pub keluar: f64, pub ulang: bool }
 pub struct Proyek { pub bagian: Vec<Bagian>, pub teks: Vec<Teks>, pub musik: Option<Musik>, pub suara_video: f64, pub durasi: f64, pub bingkai: bool, pub sisi: f64, pub fps: f64, pub rasio: f64 }
@@ -219,6 +239,8 @@ pub async fn render(p: &Proyek, m: &JsValue, say: impl Fn(&str), batal: Rc<Cell<
     call_hasil(&out, "addAudioTrack", &[audio.clone()])?;
     panggil(&out, "start", &[]).await?;
 
+    let besar = kanvas(w, h);
+    let zx = call(&besar, "getContext", &["2d".into()]);
     let mut frame = 0usize;
     for (bi, (b, clip)) in p.bagian.iter().zip(&klip).enumerate() {
         let gen = if clip.foto { JsValue::UNDEFINED } else {
@@ -236,8 +258,9 @@ pub async fn render(p: &Proyek, m: &JsValue, say: impl Fn(&str), batal: Rc<Cell<
                 let isi = get(&get(&hasil, "value"), "canvas");
                 if isi.is_object() { gambar(&bx, &isi, 0.0, 0.0, w, h); }
             }
+            perbesar(&zx, &bersih, w, h, zoom_di(&b.kunci, b.dasar, clip.mulai + i as f64 / fps));
             let global_t = frame as f64 / fps;
-            lukis(&x, &bersih, &lalu, w, h, &Adegan { masuk: &b.masuk, keluar: &b.keluar, ada_lalu: bi > 0, t: i as f64 / fps, len: clip.n as f64 / fps,
+            lukis(&x, &besar, &lalu, w, h, &Adegan { masuk: &b.masuk, keluar: &b.keluar, ada_lalu: bi > 0, t: i as f64 / fps, len: clip.n as f64 / fps,
                 global: global_t, total, langkah: 1.0 / fps, durasi: p.durasi, bingkai: p.bingkai, teks: &p.teks });
             panggil(&video, "add", &[global_t.into(), (1.0 / fps).into()]).await?;
             // suara ditambahkan per detik, sejalan dengan gambar
@@ -253,7 +276,7 @@ pub async fn render(p: &Proyek, m: &JsValue, say: impl Fn(&str), batal: Rc<Cell<
             }
             frame += 1;
         }
-        gambar(&lx, &bersih, 0.0, 0.0, w, h);
+        gambar(&lx, &besar, 0.0, 0.0, w, h);
     }
     panggil(&out, "finalize", &[]).await?;
     let isi = Array::of1(&get(&target, "buffer"));

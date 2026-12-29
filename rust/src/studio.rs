@@ -2,17 +2,17 @@
 //! Panel dibuat sekali, jadi isinya tetap ada saat keluar-masuk ruang.
 use crate::dom::*;
 use crate::latar::{gambar, kanvas};
-use crate::render::{gain_klip, gain_musik, lukis, render, Adegan, Bagian, Musik, Proyek, Teks};
+use crate::render::{perbesar, zoom_di, Kunci, gain_klip, gain_musik, lukis, render, Adegan, Bagian, Musik, Proyek, Teks};
 use js_sys::{Array, Function, Promise, Reflect};
 use std::{cell::{Cell, RefCell}, rc::Rc};
 use wasm_bindgen::{prelude::*, JsCast};
 use wasm_bindgen_futures::{spawn_local, JsFuture};
 
 #[derive(Clone)]
-struct Klip { id: u32, file: JsValue, url: String, video: JsValue, dur: f64, mulai: f64, selesai: f64, efek: String, kecil: JsValue, ekor: JsValue }
+struct Klip { kunci: Vec<Kunci>, dasar: (f64, f64, f64), id: u32, file: JsValue, url: String, video: JsValue, dur: f64, mulai: f64, selesai: f64, efek: String, kecil: JsValue, ekor: JsValue }
 impl Klip { fn len(&self) -> f64 { (self.selesai - self.mulai).max(0.0) } }
 
-struct St { jam: f64, dt: f64, macet: u32, panel: JsValue, klip: Vec<Klip>, nomor: u32, penutup: String, t: f64, aktif: usize, pilih: usize, main: bool, layar: JsValue, bersih: JsValue, lalu: JsValue, musik: JsValue }
+struct St { sentuh: bool, zoom: JsValue, jam: f64, dt: f64, macet: u32, panel: JsValue, klip: Vec<Klip>, nomor: u32, penutup: String, t: f64, aktif: usize, pilih: usize, main: bool, layar: JsValue, bersih: JsValue, lalu: JsValue, musik: JsValue }
 type S = Rc<RefCell<St>>;
 
 thread_local! {
@@ -22,16 +22,18 @@ thread_local! {
 }
 
 const PPS: f64 = 24.0;
+const PUTAR: &str = r##"<svg class="i"><use href="#play"/></svg>"##;
+const JEDA: &str = r#"<span class="jeda-ikon"></span>"#;
 const EFEK: [(&str, &str, &str); 5] = [("tidak", "│", "Langsung"), ("halus", "◎", "Halus"), ("gelap", "◐", "Gelap"), ("blur", "◌", "Blur"), ("tirai", "▤", "Tirai")];
 
 const HTML: &str = r##"
 <div class="atas"><button type="button" data-a="tutup">‹ Tutup</button><span class="lapor" aria-live="polite"></span></div>
 <div class="layar"><canvas width="640" height="360"></canvas><p class="kosong">Tambahkan video atau foto untuk mulai mengedit</p></div>
-<div class="kendali"><button type="button" data-a="putar" class="putar" aria-label="Putar atau jeda">▶</button><input type="range" class="geser" min="0" max="0" step="0.05" value="0" aria-label="Posisi video"><span class="waktu">0:00 / 0:00</span><label class="tambah" aria-label="Tambah video atau foto">＋<input type="file" class="file-video" accept="video/*,image/*" multiple hidden></label></div>
+<div class="kendali"><button type="button" data-a="putar" class="putar" aria-label="Putar atau jeda"><svg class="i"><use href="#play"/></svg></button><input type="range" class="geser" min="0" max="0" step="0.05" value="0" aria-label="Posisi video"><span class="waktu">0:00 / 0:00</span><label class="tambah" aria-label="Tambah video atau foto">＋<input type="file" class="file-video" accept="video/*,image/*" multiple hidden></label></div>
 <div class="jalur"><div class="timeline"></div></div>
 
 <div class="gudang"></div>
-<div class="alat-edit"><button type="button" data-tab="klip" class="on"><svg class="i"><use href="#cut"/></svg><small>Potong</small></button><button type="button" data-tab="transisi"><svg class="i"><use href="#magic"/></svg><small>Transisi</small></button><button type="button" data-tab="teks"><b>T</b><small>Teks</small></button><button type="button" data-tab="musik"><svg class="i"><use href="#play"/></svg><small>Musik</small></button><button type="button" data-tab="ekspor"><svg class="i"><use href="#down"/></svg><small>Simpan</small></button><button type="button" data-tab="ukuran"><svg class="i"><use href="#grid"/></svg><small>Ukuran</small></button></div>
+<div class="alat-edit"><button type="button" data-tab="klip" class="on"><svg class="i"><use href="#cut"/></svg><small>Potong</small></button><button type="button" data-tab="zoom"><svg class="i"><use href="#eye"/></svg><small>Zoom</small></button><button type="button" data-tab="transisi"><svg class="i"><use href="#magic"/></svg><small>Transisi</small></button><button type="button" data-tab="teks"><b>T</b><small>Teks</small></button><button type="button" data-tab="musik"><svg class="i"><use href="#play"/></svg><small>Musik</small></button><button type="button" data-tab="ekspor"><svg class="i"><use href="#down"/></svg><small>Simpan</small></button><button type="button" data-tab="ukuran"><svg class="i"><use href="#grid"/></svg><small>Ukuran</small></button></div>
 <section data-p="ukuran" hidden><div class="pilihan rasio"><button type="button" data-a="opsi" data-val="0" class="on">Asli</button><button type="button" data-a="opsi" data-val="0.5625">Reels 9:16</button><button type="button" data-a="opsi" data-val="0.75">Potret 3:4</button><button type="button" data-a="opsi" data-val="0.8">Feed 4:5</button><button type="button" data-a="opsi" data-val="1">Kotak 1:1</button><button type="button" data-a="opsi" data-val="1.7778">Lanskap 16:9</button></div></section>
 
 <section data-p="klip">
@@ -42,6 +44,13 @@ const HTML: &str = r##"
 <div class="grid2"><button type="button" data-a="kiri">← Maju</button><button type="button" data-a="kanan">Mundur →</button><button type="button" data-a="ganda">Gandakan</button><button type="button" data-a="hapus" class="red">Hapus klip</button></div>
 </section>
 
+<section data-p="zoom" hidden>
+<label>Zoom <output>1</output>×<input type="range" class="zoom" min="0.5" max="4" step="0.05" value="1"></label>
+<label>Kiri ↔ kanan<input type="range" class="zx" min="0" max="100" value="50"></label>
+<label>Atas ↕ bawah<input type="range" class="zy" min="0" max="100" value="50"></label>
+<button type="button" class="besar" data-a="titik">◆ Titik kunci</button>
+<button type="button" data-a="titik-hapus">Hapus titik</button><button type="button" data-a="zoom-reset" class="red">Reset</button>
+</section>
 <section data-p="transisi" hidden>
 <p class="judul-efek"></p>
 <div class="chips"></div>
@@ -143,17 +152,17 @@ impl St {
         if r <= 0.0 { r = angka(&k.video, "videoWidth").max(angka(&k.video, "naturalWidth")) / angka(&k.video, "videoHeight").max(angka(&k.video, "naturalHeight")).max(1.0); }
         if !r.is_finite() || r <= 0.0 { return; }
         let (w, h) = if r >= 1.0 { (640.0, (640.0 / r).round()) } else { ((640.0 * r).round(), 640.0) };
-        for c in [&self.layar, &self.bersih, &self.lalu] { if angka(c, "width") != w || angka(c, "height") != h { set(c, "width", w); set(c, "height", h); } }
+        for c in [&self.layar, &self.bersih, &self.lalu, &self.zoom] { if angka(c, "width") != w || angka(c, "height") != h { set(c, "width", w); set(c, "height", h); } }
     }
     fn jeda(&mut self) {
         self.main = false;
         for k in &self.klip { call(&k.video, "pause", &[]); }
         call(&self.musik, "pause", &[]);
-        set(&q(&self.panel, ".putar"), "textContent", "▶");
+        set(&q(&self.panel, ".putar"), "innerHTML", PUTAR);
     }
     fn isi_lalu(&self, i: usize) {
         if i == 0 { return; }
-        if let Some(k) = self.klip.get(i - 1) { gambar(&konteks2d(&self.lalu), &k.ekor, 0.0, 0.0, angka(&self.lalu, "width"), angka(&self.lalu, "height")); }
+        if let Some(k) = self.klip.get(i - 1) { perbesar(&konteks2d(&self.lalu), &k.ekor, angka(&self.lalu, "width"), angka(&self.lalu, "height"), zoom_di(&k.kunci, k.dasar, k.selesai)); }
     }
     fn cari(&mut self, t: f64) {
         if self.klip.is_empty() { return; }
@@ -173,7 +182,7 @@ impl St {
         self.main = true;
         self.macet = 0;
         for k in &self.klip { set(&k.video, "muted", false); }
-        set(&q(&self.panel, ".putar"), "textContent", "❚❚");
+        set(&q(&self.panel, ".putar"), "innerHTML", JEDA);
         let t = if self.t >= self.total() - 0.1 { 0.0 } else { self.t };
         self.cari(t);
     }
@@ -228,9 +237,14 @@ impl St {
         if foto(&k.file) || (!get(&k.video, "seeking").is_truthy() && angka(&k.video, "readyState") >= 2.0) { muat(&self.bersih, &k.video); }
         let (lokal, durasi) = ((self.t - awal).clamp(0.0, k.len()), num(&self.panel, ".durasi"));
         let teks = self.teks();
-        lukis(&konteks2d(&self.layar), &self.bersih, &self.lalu, angka(&self.layar, "width"), angka(&self.layar, "height"), &Adegan {
+        let zoom = zoom_di(&k.kunci, k.dasar, k.mulai + lokal);
+        perbesar(&konteks2d(&self.zoom), &self.bersih, angka(&self.zoom, "width"), angka(&self.zoom, "height"), zoom);
+        if self.main && !k.kunci.is_empty() {
+            for (s, v) in [(".zoom", zoom.0), (".zx", zoom.1 * 100.0), (".zy", zoom.2 * 100.0)] { set(&q(&self.panel, s), "value", v); }
+        }
+        lukis(&konteks2d(&self.layar), &self.zoom, &self.lalu, angka(&self.layar, "width"), angka(&self.layar, "height"), &Adegan {
             // saat dijeda, klip pertama/terakhir tetap terlihat (tidak hitam)
-            masuk: if !self.main && lokal < 0.1 { "tidak" } else { &k.efek }, keluar: if !self.main && lokal > k.len() - 0.1 { "tidak" } else { &keluar },
+            masuk: if !self.main && self.t < 0.05 { "tidak" } else { &k.efek }, keluar: &keluar,
             ada_lalu: i > 0, t: lokal, len: k.len(), global: self.t, total: total + 0.001, langkah: 0.001, durasi, bingkai: cek(&self.panel, ".bingkai"), teks: &teks,
         });
         let suara = num(&self.panel, ".vol-video") / 100.0 * gain_klip(&k.efek, &keluar, durasi, lokal, k.len());
@@ -272,10 +286,18 @@ impl St {
                 let b = el("button", &[("type", "button".into()), ("className", "sambung".into()), ("textContent", ikon.into()), ("title", "Atur transisi".into())], &[]);
                 set(&get(&b, "dataset"), "i", i.to_string().as_str());
                 set(&get(&b, "dataset"), "a", "sambung");
+                if i == self.pilih { set(&b, "className", "sambung on"); }
                 isi.push(b);
             }
             let b = el("button", &[("type", "button".into()), ("className", if i == self.pilih { "blok-klip dipilih" } else { "blok-klip" }.into())],
                 &[k.kecil.clone(), el("small", &[("textContent", format!("{} · {:.1}s", i + 1, k.len()).into())], &[]), el("i", &[], &[])]);
+            for u in &k.kunci {
+                if u.0 >= k.mulai && u.0 <= k.selesai {
+                    let t = el("u", &[], &[]);
+                    set(&get(&t, "style"), "left", format!("{}%", (u.0 - k.mulai) / k.len().max(0.01) * 100.0).as_str());
+                    call(&b, "append", &[t]);
+                }
+            }
             set(&get(&b, "style"), "width", format!("{}px", k.len() * PPS).as_str());
             set(&get(&b, "dataset"), "i", i.to_string().as_str());
             set(&get(&b, "dataset"), "a", "pilih");
@@ -326,6 +348,7 @@ fn geser_jalur(s: &S, tl: &JsValue) {
     if (x - str_(&get(tl, "dataset"), "x").parse().unwrap_or(0.0)).abs() < 1.5 { return; }
     set(&get(tl, "dataset"), "x", x.to_string().as_str());
     let Ok(mut st) = s.try_borrow_mut() else { return };
+    if !st.sentuh { return; }
     if st.main { st.jeda(); }
     st.cari(x / PPS);
     if st.pilih != st.aktif { st.pilih = st.aktif; st.isi_panel(); }
@@ -399,11 +422,11 @@ fn klip_baru(st: &mut St, file: JsValue, alamat: String) -> Klip {
     st.nomor += 1;
     let video = el(if foto(&file) { "img" } else { "video" }, &[("playsInline", true.into()), ("preload", "auto".into()), ("src", alamat.as_str().into())], &[]);
     call(&q(&st.panel, ".gudang"), "append", &[video.clone()]);
-    Klip { id: st.nomor, file, url: alamat, video, dur: 0.0, mulai: 0.0, selesai: 0.0, efek: "tidak".into(), kecil: kanvas(160.0, 90.0), ekor: kanvas(640.0, 360.0) }
+    Klip { kunci: Vec::new(), dasar: (1.0, 0.5, 0.5), id: st.nomor, file, url: alamat, video, dur: 0.0, mulai: 0.0, selesai: 0.0, efek: "tidak".into(), kecil: kanvas(160.0, 90.0), ekor: kanvas(640.0, 360.0) }
 }
 
 fn proyek(st: &St, sisi: f64) -> Proyek {
-    let bagian = st.klip.iter().enumerate().map(|(i, k)| Bagian { file: k.file.clone(), mulai: k.mulai, selesai: k.selesai, masuk: k.efek.clone(), keluar: st.keluar(i) }).collect();
+    let bagian = st.klip.iter().enumerate().map(|(i, k)| Bagian { kunci: k.kunci.clone(), dasar: k.dasar, file: k.file.clone(), mulai: k.mulai, selesai: k.selesai, masuk: k.efek.clone(), keluar: st.keluar(i) }).collect();
     Proyek { bagian, teks: st.teks(), musik: st.musik_atur(), suara_video: num(&st.panel, ".vol-video") / 100.0, durasi: num(&st.panel, ".durasi"), bingkai: cek(&st.panel, ".bingkai"), sisi, fps: num(&st.panel, ".fps"), rasio: num(&st.panel, ".rasio") }
 }
 
@@ -445,6 +468,7 @@ fn aksi(s: &S, m: &JsValue, b: JsValue) {
         _ => {}
     }
     let mut st = s.borrow_mut();
+    st.sentuh = false;
     let p = st.pilih;
     let mut siap = Vec::new();
     match a.as_str() {
@@ -457,7 +481,12 @@ fn aksi(s: &S, m: &JsValue, b: JsValue) {
             for y in semua(&g, "button") { call(&get(&y, "classList"), "toggle", &["on".into(), (y == b).into()]); }
             st.penutup = val(&panel, ".penutup");
             st.ukur();
-            if !st.main { let t = st.t; st.cari(t); }
+            if call(&g, "matches", &[".penutup".into()]).is_truthy() {
+                let t = st.total() - 1.5;
+                st.main = true;
+                st.cari(t);
+                set(&q(&panel, ".putar"), "innerHTML", JEDA);
+            } else if !st.main { let t = st.t; st.cari(t); }
             return;
         }
         "pilih" | "sambung" => {
@@ -473,7 +502,7 @@ fn aksi(s: &S, m: &JsValue, b: JsValue) {
             // putar langsung supaya efeknya terlihat
             let t = st.awal(p) - if p > 0 { 1.2 } else { 0.0 };
             st.main = true;
-            set(&q(&panel, ".putar"), "textContent", "❚❚");
+            set(&q(&panel, ".putar"), "innerHTML", JEDA);
             st.cari(t);
         }
         "semua" => {
@@ -491,6 +520,8 @@ fn aksi(s: &S, m: &JsValue, b: JsValue) {
             baru.mulai = asal.mulai + lokal;
             baru.selesai = asal.selesai;
             baru.dur = asal.dur;
+            baru.kunci = asal.kunci.clone();
+            baru.dasar = asal.dasar;
             st.klip[i].selesai = baru.mulai;
             siap = vec![asal.id, baru.id];
             st.klip.insert(i + 1, baru);
@@ -502,6 +533,8 @@ fn aksi(s: &S, m: &JsValue, b: JsValue) {
             baru.mulai = asal.mulai;
             baru.selesai = asal.selesai;
             baru.dur = asal.dur;
+            baru.kunci = asal.kunci.clone();
+            baru.dasar = asal.dasar;
             siap = vec![baru.id];
             st.klip.insert(p + 1, baru);
             st.pilih = p + 1;
@@ -540,6 +573,20 @@ fn aksi(s: &S, m: &JsValue, b: JsValue) {
             let t = call(&b, "closest", &[".blok-teks".into()]);
             if a == "t-hapus" { call(&t, "remove", &[]); }
             else { set(&q(&t, if a == "t-mulai" { ".mulai" } else { ".selesai" }), "value", format!("{:.1}", st.t).as_str()); }
+        }
+        "titik" | "titik-hapus" | "zoom-reset" => {
+            if st.klip.is_empty() { return; }
+            st.jeda();
+            let i = st.aktif;
+            let waktu = st.klip[i].mulai + st.t - st.awal(i);
+            let k = &mut st.klip[i];
+            let kini = zoom_di(&k.kunci, k.dasar, waktu);
+            match a.as_str() {
+                "titik" => { k.kunci.retain(|u| (u.0 - waktu).abs() > 0.15); k.kunci.push((waktu, kini.0, kini.1, kini.2)); k.kunci.sort_by(|a, b| a.0.total_cmp(&b.0)); }
+                "titik-hapus" => k.kunci.retain(|u| (u.0 - waktu).abs() > 0.3),
+                _ => { k.kunci.clear(); k.dasar = (1.0, 0.5, 0.5); for (s, v) in [(".zoom", 1.0), (".zx", 50.0), (".zy", 50.0)] { set(&q(&panel, s), "value", v); } }
+            }
+            st.pilih = i;
         }
         "m-hapus" => pasang_musik(&st, JsValue::UNDEFINED),
         _ => return,
@@ -590,6 +637,22 @@ fn ubah(s: &S, t: JsValue, selesai: bool) {
         "file-musik" if selesai => { let f = Array::from(&get(&t, "files")).get(0); if f.is_object() { pasang_musik(&st, f); } }
         "penutup" => st.penutup = str_(&t, "value"),
         "geser" => st.cari(nilai),
+        "zoom" | "zx" | "zy" => {
+            if st.klip.is_empty() { return; }
+            if st.main { st.jeda(); }
+            let nilai_z = (num(&st.panel, ".zoom"), num(&st.panel, ".zx") / 100.0, num(&st.panel, ".zy") / 100.0);
+            let i = st.aktif;
+            let waktu = st.klip[i].mulai + st.t - st.awal(i);
+            let k = &mut st.klip[i];
+            if k.kunci.is_empty() { k.dasar = nilai_z; }
+            else {
+                // sudah ada titik: geser slider = ubah/tambah titik di posisi ini
+                k.kunci.retain(|u| (u.0 - waktu).abs() > 0.15);
+                k.kunci.push((waktu, nilai_z.0, nilai_z.1, nilai_z.2));
+                k.kunci.sort_by(|a, b| a.0.total_cmp(&b.0));
+                if selesai { st.pilih = i; st.gambar_ulang(); }
+            }
+        }
         "awal" | "akhir" => {
             let p = st.pilih;
             if p >= st.klip.len() { return; }
@@ -611,7 +674,7 @@ fn ubah(s: &S, t: JsValue, selesai: bool) {
 fn buat_editor(m: JsValue) -> S {
     let panel = el("div", &[("className", "studio".into()), ("innerHTML", HTML.into())], &[]);
     let audio = Reflect::construct(global("Audio").unchecked_ref::<Function>(), &Array::new()).unwrap_or(JsValue::UNDEFINED);
-    let s: S = Rc::new(RefCell::new(St { jam: 0.0, dt: 0.0, macet: 0, panel: panel.clone(), klip: Vec::new(), nomor: 0, penutup: "tidak".into(), t: 0.0, aktif: 0, pilih: 0, main: false,
+    let s: S = Rc::new(RefCell::new(St { sentuh: false, zoom: kanvas(640.0, 360.0), jam: 0.0, dt: 0.0, macet: 0, panel: panel.clone(), klip: Vec::new(), nomor: 0, penutup: "tidak".into(), t: 0.0, aktif: 0, pilih: 0, main: false,
         layar: q(&panel, ".layar canvas"), bersih: kanvas(640.0, 360.0), lalu: kanvas(640.0, 360.0), musik: audio }));
     let x = s.clone();
     set(&panel, "onclick", cb(move |e| {
@@ -626,6 +689,11 @@ fn buat_editor(m: JsValue) -> S {
     }
     let (x, tl) = (s.clone(), q(&panel, ".timeline"));
     let t2 = tl.clone();
+    let x2 = s.clone();
+    set(&tl, "onpointerdown", cb(move |e| {
+        let di_tombol = call(&get(&e, "target"), "closest", &[".sambung".into()]).is_object();
+        if let Ok(mut st) = x2.try_borrow_mut() { st.sentuh = !di_tombol; }
+    }));
     set(&tl, "onscroll", cb(move |_| geser_jalur(&x, &t2)));
     let x = s.clone();
     let ulang = Rc::new(RefCell::new(JsValue::UNDEFINED));
