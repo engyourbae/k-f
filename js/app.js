@@ -405,20 +405,23 @@ function iconButton(icon, text, onclick){
 }
 // Popup pilihan sendiri pengganti dropdown bawaan
 function syncPick(){ document.querySelectorAll('select').forEach(x => { const t = x.nextElementSibling?.querySelector('span'); if(t) t.textContent = x.selectedOptions[0]?.text || ''; }); }
-document.querySelectorAll('select').forEach(sel => {
+function pakaiPopup(sel, baru){
+  if(sel.dataset.popup) return; sel.dataset.popup = 1;
   const b = document.createElement('button'); b.type = 'button'; b.className = 'wide';
   b.innerHTML = '<span></span><svg class="i"><use href="#r"/></svg>';
   sel.hidden = true; sel.after(b);
   b.onclick = e => {
     e.preventDefault();
     $('pickList').replaceChildren(...[...sel.options].map(o => {
-      const item = iconButton(o.selected ? 'star' : 'r', o.text, () => { $('pick').close(); sel.value = o.value; sel.dispatchEvent(new Event('input')); syncPick(); });
+      const item = iconButton(o.selected ? 'star' : 'r', o.text, () => { $('pick').close(); sel.value = o.value; sel.dispatchEvent(new Event('input')); if(baru) sel.dispatchEvent(new Event('change')); syncPick(); });
       item.className = o.selected ? 'wide on' : 'wide'; return item;
     }));
     $('pick').showModal();
   };
-});
+}
+document.querySelectorAll('select').forEach(x => pakaiPopup(x));
 syncPick();
+new MutationObserver(() => { const b = document.querySelectorAll('select:not([data-popup])'); if(b.length){ b.forEach(x => pakaiPopup(x, true)); syncPick(); } }).observe(document.body, {childList:true, subtree:true});
 import('./popup.js').then(m => $('pick').prepend(m.icon('grid')));
 $('pick').onclick = e => { if(e.target === $('pick')) $('pick').close(); };
 
