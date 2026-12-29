@@ -188,3 +188,12 @@ body:has(.studio) .hero{display:none}
 .studio .beat button{padding:6px 10px;border:0;border-radius:999px;background:#8883;color:inherit;font-size:12px}
 .studio .titik-beat{position:relative;flex:0 0 100%;height:10px;background:#8882;border-radius:5px}
 .studio .titik-beat i{position:absolute;top:0;width:3px;height:10px;background:#f5a623}
+
+#pop,#pick,#tte{border:0;border-radius:24px;padding:20px;width:min(92vw,420px);box-sizing:border-box;box-shadow:0 24px 60px #0006;animation:muncul .22s cubic-bezier(.2,.9,.3,1.2)}
+#pop::backdrop,#pick::backdrop,#tte::backdrop{background:#0b0a1acc;backdrop-filter:blur(6px)}
+@keyframes muncul{from{opacity:0;transform:translateY(24px) scale(.94)}}
+#tte{max-height:92vh;overflow:auto;background:#fff;color:#16142b}
+#tte canvas{display:block;width:100%;border:2px dashed #8886;border-radius:14px;touch-action:none;background:#fff}
+#tte label{display:block;margin:8px 0;font-size:14px}
+#tte button{margin-top:6px;padding:10px;border:0;border-radius:12px;background:#5b4bd61f;color:inherit;width:100%}
+#tte button.main{background:#5b4bd6;color:#fff}
