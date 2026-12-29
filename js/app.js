@@ -313,10 +313,23 @@ $('clear').onclick = async () => {
 $('file').multiple = true;
 $('file').onchange = e => { const list = [...e.target.files]; e.target.value = ''; if(list.length && !job){ addVideos(list); load(list[0]); } };
 
+// Panah untuk menyembunyikan atau menampilkan isi kartu
+function lipat(card, key, label){
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'wide lipatan';
+  const set = tutup => {
+    card.classList.toggle('lipat', tutup); b.textContent = `${tutup ? '▸' : '▾'} ${label}`; b.setAttribute('aria-expanded', !tutup);
+    if(tutup) card.querySelector('video')?.pause();
+  };
+  b.onclick = () => { const tutup = !card.classList.contains('lipat'); localStorage.setItem('lipat:'+key, tutup ? '1' : '0'); set(tutup); };
+  card.prepend(b); set(localStorage.getItem('lipat:'+key) === '1');
+}
+lipat(video.parentElement, 'video', 'Pratinjau video');
+lipat($('gallery'), 'shots', 'Galeri foto');
+
 // Daftar video dan hasil: unggahan baru tidak menimpa yang lama
 let videos = [], results = [];
 const vlist = document.createElement('div'), rlist = document.createElement('div');
-vlist.id = 'vlist'; $('drop').after(vlist); $('result').after(rlist);
+vlist.id = 'vlist'; rlist.id = 'rlist'; $('drop').after(vlist); $('result').after(rlist);
 const see = (blob, name) => pratinjau(blob, name, url => import(url));
 const same = (a, b) => a && b && a.name === b.name && a.size === b.size && a.lastModified === b.lastModified;
 function addVideos(list){
@@ -413,7 +426,7 @@ $('pick').onclick = e => { if(e.target === $('pick')) $('pick').close(); };
 let photos = [], busy = false;
 const savePhotos = () => photos.length ? put('bg', photos) : drop('bg');
 function drawPhotos(){
-  galeri($('bglist'), photos, {judul:'Hasil tanpa latar', buka:f => see(f, f.name), aksi:f => ['Rapikan', fixPhoto],
+  galeri($('bglist'), photos, {judul:'Hasil tanpa latar', besar:true, buka:f => see(f, f.name), aksi:f => ['Rapikan', fixPhoto],
     hapus:list => { list.forEach(f => { drop('orig:'+f.lastModified); drop('draft:'+f.lastModified); }); photos = photos.filter(x => !list.includes(x)); savePhotos(); drawPhotos(); }});
 }
 async function fixPhoto(file){
@@ -525,7 +538,7 @@ async function enhance(file){
   hdBusy = false; $('hdstop').hidden = true; $('hdfile').disabled = $('clear').disabled = false;
 }
 function drawHd(){
-  galeri($('hdlist'), hdItems, {judul:'Hasil tersimpan', buka:f => see(f, f.name), hapus:list => {
+  galeri($('hdlist'), hdItems, {judul:'Hasil tersimpan', besar:true, buka:f => see(f, f.name), hapus:list => {
     list.forEach(f => { hdDeleted.add(f.lastModified); if(hdId === f.lastModified){ hdId = null; clearTimeout(keepTimer); keepTimer = null; } });
     hdItems = hdItems.filter(x => !list.includes(x)); put('hd', hdItems); drawHd();
   }});
