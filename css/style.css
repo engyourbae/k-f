@@ -197,3 +197,14 @@ body:has(.studio) .hero{display:none}
 #tte label{display:block;margin:8px 0;font-size:14px}
 #tte button{margin-top:6px;padding:10px;border:0;border-radius:12px;background:#5b4bd61f;color:inherit;width:100%}
 #tte button.main{background:#5b4bd6;color:#fff}
+.studio .urung{display:flex;gap:6px;margin-left:auto}
+.studio .urung button{min-height:34px;padding:4px 10px}
+/* pratinjau dapat ruang tetap yang lega; alat di bawahnya bergulir */
+.studio:has(.atas){overflow-y:auto}
+.studio:has(.atas) .layar{flex:1 0 42vh;flex-basis:42svh;min-height:42svh}
+.studio .layar canvas{width:100%;height:100%;object-fit:contain}
+.studio .beat{flex-wrap:nowrap;overflow-x:auto;margin:0}
+.studio .beat>*{flex:none}
+.studio .beat button{min-height:30px;padding:4px 10px;box-shadow:none}
+.studio .titik-beat{flex-basis:120px}
+.studio:has(.atas) section{height:auto;flex:1 0 24vh;max-height:32vh}
