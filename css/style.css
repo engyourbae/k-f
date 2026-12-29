@@ -169,3 +169,4 @@ body:has(.studio) .hero{display:none}
 .studio .daftar-teks{display:flex;flex-direction:column;gap:8px}.studio .blok-teks{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:8px}
 .studio textarea{user-select:text;-webkit-user-select:text;min-height:56px}.studio input[type=range]{margin:10px 0}
 .pilihan{display:flex;flex-wrap:wrap;gap:6px}.pilihan button{min-height:36px;padding:4px 10px}.pilihan.warna button{width:34px;height:34px;border-radius:50%}.pilihan.warna button.on{outline:4px solid var(--main)}
+.folder{display:flex;flex-direction:column;gap:6px;padding:10px;margin:10px 0;border:2px solid var(--ink);border-radius:12px}.folder .baris{display:flex;align-items:center;gap:8px}.folder .baris span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.folder .baris button{min-height:34px}.folder .grid2{margin:0}
