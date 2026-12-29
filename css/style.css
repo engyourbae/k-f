@@ -208,3 +208,5 @@ body:has(.studio) .hero{display:none}
 .studio .beat button{min-height:30px;padding:4px 10px;box-shadow:none}
 .studio .titik-beat{flex-basis:120px}
 .studio:has(.atas) section{height:auto;flex:1 0 24vh;max-height:32vh}
+.studio .daftar-teks:has(.blok-teks.dipilih) .blok-teks:not(.dipilih){display:none}
+.studio .urung{justify-content:center;margin:0}
