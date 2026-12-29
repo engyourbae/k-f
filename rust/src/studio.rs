@@ -45,14 +45,14 @@ const HTML: &str = r##"
 <button type="button" class="wide besar" data-a="belah">Potong di sini</button>
 <label>Awal <output class="o-awal">0.0</output> detik<input type="range" class="awal" min="0" step="0.1" value="0"></label>
 <label>Akhir <output class="o-akhir">0.0</output> detik<input type="range" class="akhir" min="0" step="0.1" value="0"></label>
-<div class="grid2"><button type="button" data-a="kiri">← Maju</button><button type="button" data-a="kanan">Mundur →</button><button type="button" data-a="ganda">Gandakan</button><button type="button" data-a="hapus" class="red">Hapus klip</button></div>
+<div class="grid2"><button type="button" data-a="kiri"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg> Maju</button><button type="button" data-a="kanan">Mundur <svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button><button type="button" data-a="ganda">Gandakan</button><button type="button" data-a="hapus" class="red">Hapus klip</button></div>
 </section>
 
 <section data-p="zoom" hidden>
 <label>Zoom <output>1</output>×<input type="range" class="zoom" min="0.5" max="4" step="0.05" value="1"></label>
-<label>Kiri ↔ kanan<input type="range" class="zx" min="0" max="100" value="50"></label>
-<label>Atas ↕ bawah<input type="range" class="zy" min="0" max="100" value="50"></label>
-<button type="button" class="besar" data-a="titik">◆ Titik kunci</button>
+<label>Kiri <svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4"/></svg> kanan<input type="range" class="zx" min="0" max="100" value="50"></label>
+<label>Atas <svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v16M8 8l4-4 4 4M8 16l4 4 4-4"/></svg> bawah<input type="range" class="zy" min="0" max="100" value="50"></label>
+<button type="button" class="besar" data-a="titik"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4l8 8-8 8-8-8z"/></svg> Titik kunci</button>
 <button type="button" data-a="titik-hapus">Hapus titik</button><button type="button" data-a="zoom-reset" class="red">Reset</button>
 </section>
 <section data-p="transisi" hidden>
@@ -404,7 +404,7 @@ impl St {
         }
         set(&q(&self.panel, ".judul-efek"), "textContent",
             if self.pilih == 0 { "Pembuka video (awal klip 1). Ketuk tanda di antara klip untuk mengatur sambungan.".to_string() }
-            else { format!("Sambungan klip {} → klip {}", self.pilih, self.pilih + 1) }.as_str());
+            else { format!("Sambungan klip {} ke klip {}", self.pilih, self.pilih + 1) }.as_str());
         let tombol: Vec<JsValue> = EFEK.iter().filter(|e| self.pilih > 0 || e.0 != "halus").map(|&(v, ikon, nama)| {
             let b = el("button", &[("type", "button".into()), ("className", if k.efek == v { "on" } else { "" }.into()), ("innerHTML", format!("{ikon}<small>{nama}</small>").into())], &[]);
             set(&get(&b, "dataset"), "a", "efek");

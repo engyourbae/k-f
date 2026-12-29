@@ -75,7 +75,8 @@ pub fn galeri(kotak: JsValue, items: Array, opsi: JsValue) {
         tombol(&label, kelas, move |_| { catat_pilihan(&k, v); galeri(kotak.clone(), items.clone(), opsi.clone()); })
     };
     let judul = get(&opsi, "judul").as_string().unwrap_or_default();
-    let kepala = ulang(format!("{} {judul} ({})", if terlipat { "▸" } else { "▾" }, items.length()), "wide lipatan", k_lipat, if terlipat { "0" } else { "1" });
+    let kepala = ulang(format!(" {judul} ({})", items.length()), "wide lipatan", k_lipat, if terlipat { "0" } else { "1" });
+    call(&kepala, "insertAdjacentHTML", &["afterbegin".into(), if terlipat { r#"<svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>"# } else { r#"<svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>"# }.into()]);
     call(&kepala, "setAttribute", &["aria-expanded".into(), (!terlipat).to_string().into()]);
     if terlipat { call(&kotak, "replaceChildren", &[kepala]); return; }
 
@@ -119,7 +120,7 @@ pub fn galeri(kotak: JsValue, items: Array, opsi: JsValue) {
             el("small", &[("textContent", nama(&x).into())], &[]), el("small", &[("textContent", ukuran.into())], &[])]);
         if let Some(f) = fungsi("geser") {
             let y = x.clone();
-            call(&p, "append", &[tombol("← Geser", "", move |_| { let _ = f.call1(&JsValue::NULL, &y); })]);
+            call(&p, "append", &[tombol("Geser", "", move |_| { let _ = f.call1(&JsValue::NULL, &y); })]);
         }
         if let Some(f) = fungsi("aksi") {
             let a = f.call1(&JsValue::NULL, &x).unwrap_or(JsValue::UNDEFINED);
