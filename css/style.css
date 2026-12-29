@@ -170,3 +170,8 @@ body:has(.studio) .hero{display:none}
 .studio textarea{user-select:text;-webkit-user-select:text;min-height:56px}.studio input[type=range]{margin:10px 0}
 .pilihan{display:flex;flex-wrap:wrap;gap:6px}.pilihan button{min-height:36px;padding:4px 10px}.pilihan.warna button{width:34px;height:34px;border-radius:50%}.pilihan.warna button.on{outline:4px solid var(--main)}
 .folder{display:flex;flex-direction:column;gap:6px;padding:10px;margin:10px 0;border:2px solid var(--ink);border-radius:12px}.folder .baris{display:flex;align-items:center;gap:8px}.folder .baris span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.folder .baris button{min-height:34px}.folder .grid2{margin:0}
+.studio .jeda-ikon{width:16px;height:18px;border-left:5px solid currentColor;border-right:5px solid currentColor}
+.studio .alat-edit{grid-template-columns:repeat(7,1fr)}.studio .alat-edit small{font-size:.56rem}
+.studio .timeline .sambung{width:38px;min-height:44px;margin:0 -19px;z-index:2}.studio .timeline .sambung.on{background:var(--yellow)}
+.studio .timeline u{position:absolute;top:4px;width:10px;height:10px;margin-left:-5px;background:var(--yellow);border:1px solid #222;transform:rotate(45deg)}
+.studio section[data-p=zoom]>label{grid-column:1/-1}
