@@ -41,9 +41,19 @@ pub fn perbesar(x: &JsValue, src: &JsValue, w: f64, h: f64, (z, px, py): (f64, f
     gambar(x, src, (w - w * z) * px, (h - h * z) * py, w * z, h * z);
 }
 
-pub struct Teks { pub isi: String, pub gaya: String, pub font: String, pub warna: String, pub ukuran: f64, pub posisi: f64, pub mulai: f64, pub selesai: f64, pub animasi: String, pub keluar_anim: String, pub loop_anim: String }
+pub struct Teks { pub isi: String, pub gaya: String, pub font: String, pub warna: String, pub ukuran: f64, pub posisi: f64, pub mulai: f64, pub selesai: f64, pub animasi: String, pub keluar_anim: String, pub loop_anim: String, pub x: f64 }
+pub struct Lapis { pub file: JsValue, pub di: f64, pub mulai: f64, pub selesai: f64, pub x: f64, pub y: f64, pub skala: f64 }
+/// Gambar video lapisan di atas video utama (pusat x,y dalam %, lebar = skala% layar)
+pub fn tempel(x: &JsValue, src: &JsValue, w: f64, h: f64, (px, py, s): (f64, f64, f64)) {
+    let sw = angka(&get(src, "videoWidth")).max(angka(&get(src, "width")));
+    let sh = angka(&get(src, "videoHeight")).max(angka(&get(src, "height")));
+    if sw <= 0.0 || sh <= 0.0 { return; }
+    let lw = w * s / 100.0;
+    let lh = lw * sh / sw;
+    gambar(x, src, w * px / 100.0 - lw / 2.0, h * py / 100.0 - lh / 2.0, lw, lh);
+}
 pub struct Musik { pub file: JsValue, pub volume: f64, pub jeda: f64, pub masuk: f64, pub keluar: f64, pub ulang: bool }
-pub struct Proyek { pub bagian: Vec<Bagian>, pub teks: Vec<Teks>, pub musik: Option<Musik>, pub suara_video: f64, pub durasi: f64, pub bingkai: bool, pub sisi: f64, pub fps: f64, pub rasio: f64 }
+pub struct Proyek { pub lapis: Vec<Lapis>, pub bagian: Vec<Bagian>, pub teks: Vec<Teks>, pub musik: Option<Musik>, pub suara_video: f64, pub durasi: f64, pub bingkai: bool, pub sisi: f64, pub fps: f64, pub rasio: f64 }
 
 async fn janji(v: JsValue) -> Result<JsValue, JsValue> { JsFuture::from(Promise::resolve(&v)).await }
 async fn panggil(o: &JsValue, m: &str, a: &[JsValue]) -> Result<JsValue, JsValue> { janji(call_hasil(o, m, a)?).await }
@@ -73,7 +83,7 @@ fn tulis_teks(x: &JsValue, t: &Teks, w: f64, h: f64, a: f64, anim: &str, waktu: 
     set(x, "globalAlpha", a);
     let mut geser = if anim == "naik" { (1.0 - a) * px } else { 0.0 };
     if t.loop_anim == "layang" { geser += (waktu * 3.0).sin() * px * 0.18; }
-    call(x, "translate", &[(w / 2.0).into(), (h * t.posisi / 100.0 + geser).into()]);
+    call(x, "translate", &[(w * t.x / 100.0).into(), (h * t.posisi / 100.0 + geser).into()]);
     let mut s = if anim == "zoom" { 0.6 + 0.4 * a } else { 1.0 };
     if t.loop_anim == "denyut" { s *= 1.0 + 0.06 * (waktu * 6.0).sin(); }
     call(x, "scale", &[s.into(), s.into()]);
@@ -225,6 +235,16 @@ pub async fn render(p: &Proyek, m: &JsValue, say: impl Fn(&str), batal: Rc<Cell<
         }
         geser += len;
     }
+    for l in &p.lapis {
+        if p.suara_video <= 0.0 { break; }
+        if let Some(src) = suara(&l.file).await {
+            let (awal, dari) = ((l.di * RATE) as usize, (l.mulai * RATE) as usize);
+            for i in 0..((l.selesai - l.mulai) * RATE) as usize {
+                if awal + i >= panjang { break; }
+                for ch in 0..2 { if let Some(v) = src[ch].get(dari + i) { mix[ch][awal + i] += v * p.suara_video as f32; } }
+            }
+        }
+    }
     if let Some(mu) = &p.musik {
         let src = suara(&mu.file).await.ok_or_else(|| galat("File musik tidak bisa dibaca"))?;
         let mulai = ((mu.jeda * RATE) as usize).min(panjang);
@@ -257,6 +277,19 @@ pub async fn render(p: &Proyek, m: &JsValue, say: impl Fn(&str), batal: Rc<Cell<
     call_hasil(&out, "addAudioTrack", &[audio.clone()])?;
     panggil(&out, "start", &[]).await?;
 
+    // (gambar diam atau sink video, detik pertama)
+    let mut atas = Vec::new();
+    for l in &p.lapis {
+        if get(&l.file, "type").as_string().is_some_and(|t| t.starts_with("image/")) {
+            atas.push((janji(call_hasil(&js_sys::global(), "createImageBitmap", &[l.file.clone()])?).await?, JsValue::UNDEFINED, 0.0));
+        } else {
+            let input = baru(&get(m, "Input"), &[obj(&[("formats", get(m, "ALL_FORMATS")), ("source", baru(&get(m, "BlobSource"), &[l.file.clone()])?)])])?;
+            let track = panggil(&input, "getPrimaryVideoTrack", &[]).await?;
+            if !track.is_object() { return Err(galat("Video lapisan tidak punya gambar")); }
+            let awal = angka(&panggil(&track, "getFirstTimestamp", &[]).await?);
+            atas.push((JsValue::UNDEFINED, baru(&get(m, "CanvasSink"), &[track, obj(&[("poolSize", 1.into())])])?, awal));
+        }
+    }
     let besar = kanvas(w, h);
     let zx = call(&besar, "getContext", &["2d".into()]);
     let mut frame = 0usize;
@@ -278,6 +311,12 @@ pub async fn render(p: &Proyek, m: &JsValue, say: impl Fn(&str), batal: Rc<Cell<
             }
             perbesar(&zx, &bersih, w, h, zoom_di(&b.kunci, b.dasar, clip.mulai + i as f64 / fps));
             let global_t = frame as f64 / fps;
+            for (l, (pic, sink, awal)) in p.lapis.iter().zip(&atas) {
+                let lewat = global_t - l.di;
+                if lewat < 0.0 || lewat >= l.selesai - l.mulai { continue; }
+                let src = if pic.is_object() { pic.clone() } else { get(&panggil(sink, "getCanvas", &[(awal + l.mulai + lewat).into()]).await?, "canvas") };
+                if src.is_object() { tempel(&zx, &src, w, h, (l.x, l.y, l.skala)); }
+            }
             lukis(&x, &besar, &lalu, w, h, &Adegan { masuk: &b.masuk, keluar: &b.keluar, ada_lalu: bi > 0, t: i as f64 / fps, len: clip.n as f64 / fps,
                 global: global_t, total, langkah: 1.0 / fps, durasi: p.durasi, bingkai: p.bingkai, teks: &p.teks });
             panggil(&video, "add", &[global_t.into(), (1.0 / fps).into()]).await?;
