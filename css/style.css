@@ -129,13 +129,14 @@ input[type=color]::-webkit-color-swatch-wrapper{padding:0}input[type=color]::-we
 .studio canvas{display:block;max-width:100%}.studio .layar canvas{max-height:46vh;cursor:pointer}
 .studio .kosong{position:absolute;margin:0;padding:12px;color:#fff;text-align:center}
 .kendali{display:flex;align-items:center;gap:10px}.kendali .putar{width:52px;flex:none;border-radius:50%}.kendali input{flex:1;min-width:0}.kendali span{font-variant-numeric:tabular-nums;font-size:.85rem;white-space:nowrap}
-.timeline{display:flex;align-items:center;gap:4px;overflow-x:auto;padding:6px 2px;min-height:86px}
+.jalur{position:relative}.jalur::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:3px;background:var(--red);pointer-events:none}
+.timeline{display:flex;align-items:center;overflow-x:auto;padding:6px 50%;min-height:86px;scrollbar-width:none;touch-action:pan-x}
 .timeline .blok-klip{position:relative;flex:none;height:72px;padding:0;overflow:hidden;background:#000;box-shadow:none}
 .timeline .blok-klip canvas{width:100%;height:100%;object-fit:cover}
 .timeline .blok-klip small{position:absolute;left:4px;bottom:3px;padding:0 5px;background:#000a;color:#fff;border-radius:6px}
 .timeline .blok-klip i{display:none;position:absolute;top:0;bottom:0;width:3px;background:var(--yellow)}
 .timeline .blok-klip.jalan i{display:block}.timeline .blok-klip.dipilih{border:4px solid var(--yellow)}
-.timeline .sambung{flex:none;width:34px;min-height:34px;padding:0;box-shadow:none}
+.timeline .sambung{position:relative;z-index:1;flex:none;width:32px;min-height:32px;margin:0 -16px;padding:0;box-shadow:none}
 .studio label.tambah{display:flex;align-items:center;justify-content:center;min-height:50px;margin:0;border:2px dashed var(--ink);border-radius:14px;cursor:pointer}
 .gudang{position:fixed;left:-9999px;width:1px;height:1px;overflow:hidden}
 .alat-edit{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}.chips{display:grid;grid-template-columns:repeat(auto-fit,minmax(62px,1fr));gap:6px}
@@ -144,3 +145,8 @@ input[type=color]::-webkit-color-swatch-wrapper{padding:0}input[type=color]::-we
 .studio .besar{min-height:54px;background:var(--yellow);color:#222}
 .studio .blok-teks{display:flex;flex-direction:column;gap:8px;padding:10px;border:2px solid currentColor;border-radius:12px;margin-top:8px}
 .studio .centang{font-weight:400}
+/* satu meja kerja: layar dan garis waktu menempel di atas, semua alat di bawahnya */
+body:has(.studio) .hero{display:none}
+.studio .layar{position:sticky;top:env(safe-area-inset-top,0px);z-index:3;min-height:0}.studio .layar canvas{max-height:34vh}
+.studio section{padding-top:10px;border-top:2px dashed var(--ink);scroll-margin-top:36vh}
+.gudang{left:0;bottom:0;top:auto;opacity:.01;pointer-events:none;z-index:-1}
