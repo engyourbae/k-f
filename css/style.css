@@ -150,3 +150,16 @@ body:has(.studio) .hero{display:none}
 .studio .layar{position:sticky;top:env(safe-area-inset-top,0px);z-index:3;min-height:0}.studio .layar canvas{max-height:34vh}
 .studio section{padding-top:10px;border-top:2px dashed var(--ink);scroll-margin-top:36vh}
 .gudang{left:0;bottom:0;top:auto;opacity:.01;pointer-events:none;z-index:-1}
+/* editor layar penuh: pratinjau di atas, satu meja alat di bawah */
+.studio{position:fixed;inset:0;z-index:6;gap:6px;padding:calc(6px + env(safe-area-inset-top)) 10px calc(6px + env(safe-area-inset-bottom));background:var(--bg);max-width:560px;margin:auto;overflow:hidden}
+.studio>*{flex:none}.atas{display:flex;align-items:center;gap:8px}.atas button{min-height:36px}.lapor{font-size:.8rem}
+.studio .layar{position:relative;top:0;flex:1;min-height:0}.studio .layar canvas{max-height:100%;max-width:100%;position:absolute;inset:0;margin:auto}
+.studio .timeline{min-height:76px;padding-block:2px}.studio label.tambah{min-height:36px}
+.alat-edit{display:flex;overflow-x:auto}.alat-edit button{flex:1 0 62px;min-height:52px}
+.studio section{flex-direction:row;align-items:flex-start;gap:12px;height:27vh;min-height:170px;overflow:auto;border-top:2px solid var(--ink)}
+.studio section>*{flex:0 0 auto;width:230px;margin:0}.studio section>[hidden]{display:none}
+.studio .daftar-teks{display:flex;gap:10px;width:auto}.studio .daftar-teks:empty{display:none}.studio .blok-teks{width:270px;margin:0;max-height:25vh;overflow-y:auto}
+.studio textarea{user-select:text;-webkit-user-select:text;flex:none}
+.pilihan{display:flex;flex-wrap:wrap;gap:6px}.pilihan button{min-height:38px;padding:4px 10px}.pilihan.warna button{width:36px;height:36px;border-radius:50%}.pilihan.warna button.on{outline:4px solid var(--main)}
+.studio section[data-p=ukuran]>.pilihan{width:100%}
+.studio .blok-teks{flex-direction:row;align-items:flex-start;width:auto;overflow:visible;max-height:none}.studio .blok-teks>*{flex:0 0 auto;width:210px;margin:0}.studio .blok-teks .grid2{display:contents}.studio .blok-teks .grid2>*{flex:0 0 auto;width:150px;margin:0}
