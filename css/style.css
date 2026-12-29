@@ -210,3 +210,8 @@ body:has(.studio) .hero{display:none}
 .studio:has(.atas) section{height:auto;flex:1 0 24vh;max-height:32vh}
 .studio .daftar-teks:has(.blok-teks.dipilih) .blok-teks:not(.dipilih){display:none}
 .studio .urung{justify-content:center;margin:0}
+.studio .bar-teks{position:relative;overflow:hidden}
+.studio .bar-teks div{position:absolute;left:0;right:0;height:28px;margin:0}
+.studio .bar-teks span{min-width:0;padding-right:8px}
+.studio .bar-teks div{pointer-events:none}.studio .bar-teks span{pointer-events:auto}
+.studio .bar-teks span{padding-right:4px;box-shadow:inset 3px 0 #fff8,inset -3px 0 #fff8}
