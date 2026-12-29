@@ -15,11 +15,23 @@ pub struct Bagian { pub kunci: Vec<Kunci>, pub dasar: (f64, f64, f64), pub file:
 pub fn zoom_di(kunci: &[Kunci], dasar: (f64, f64, f64), s: f64) -> (f64, f64, f64) {
     let (Some(a), Some(z)) = (kunci.first(), kunci.last()) else { return dasar };
     if s <= a.0 { return (a.1, a.2, a.3); }
-    for w in kunci.windows(2) {
-        let (a, b) = (w[0], w[1]);
+    let ambil = |k: &Kunci, c: usize| [k.1, k.2, k.3][c];
+    let miring = |i: usize, c: usize| -> f64 {
+        if i == 0 || i + 1 >= kunci.len() { return 0.0; }
+        let (a, b, d) = (&kunci[i - 1], &kunci[i], &kunci[i + 1]);
+        let kiri = (ambil(b, c) - ambil(a, c)) / (b.0 - a.0).max(0.001);
+        let kanan = (ambil(d, c) - ambil(b, c)) / (d.0 - b.0).max(0.001);
+        if kiri * kanan <= 0.0 { 0.0 } else { 2.0 * kiri * kanan / (kiri + kanan) }
+    };
+    for i in 0..kunci.len() - 1 {
+        let (a, b) = (kunci[i], kunci[i + 1]);
         if s <= b.0 {
-            let p = halus((s - a.0) / (b.0 - a.0).max(0.001));
-            return (a.1 + (b.1 - a.1) * p, a.2 + (b.2 - a.2) * p, a.3 + (b.3 - a.3) * p);
+            let h = (b.0 - a.0).max(0.001);
+            let p = (s - a.0) / h;
+            let (p2, p3) = (p * p, p * p * p);
+            let v = |c: usize| (2.0 * p3 - 3.0 * p2 + 1.0) * ambil(&a, c) + (p3 - 2.0 * p2 + p) * h * miring(i, c)
+                + (-2.0 * p3 + 3.0 * p2) * ambil(&b, c) + (p3 - p2) * h * miring(i + 1, c);
+            return (v(0), v(1), v(2));
         }
     }
     (z.1, z.2, z.3)
@@ -29,7 +41,7 @@ pub fn perbesar(x: &JsValue, src: &JsValue, w: f64, h: f64, (z, px, py): (f64, f
     gambar(x, src, (w - w * z) * px, (h - h * z) * py, w * z, h * z);
 }
 
-pub struct Teks { pub isi: String, pub gaya: String, pub font: String, pub warna: String, pub ukuran: f64, pub posisi: f64, pub mulai: f64, pub selesai: f64, pub animasi: String }
+pub struct Teks { pub isi: String, pub gaya: String, pub font: String, pub warna: String, pub ukuran: f64, pub posisi: f64, pub mulai: f64, pub selesai: f64, pub animasi: String, pub keluar_anim: String, pub loop_anim: String }
 pub struct Musik { pub file: JsValue, pub volume: f64, pub jeda: f64, pub masuk: f64, pub keluar: f64, pub ulang: bool }
 pub struct Proyek { pub bagian: Vec<Bagian>, pub teks: Vec<Teks>, pub musik: Option<Musik>, pub suara_video: f64, pub durasi: f64, pub bingkai: bool, pub sisi: f64, pub fps: f64, pub rasio: f64 }
 
@@ -49,7 +61,7 @@ async fn suara(file: &JsValue) -> Option<[Vec<f32>; 2]> {
 }
 
 /// Teks dengan gaya; a = seberapa muncul (0..1)
-fn tulis_teks(x: &JsValue, t: &Teks, w: f64, h: f64, a: f64) {
+fn tulis_teks(x: &JsValue, t: &Teks, w: f64, h: f64, a: f64, anim: &str, waktu: f64) {
     let kecil = if t.gaya == "kecil" { 0.6 } else { 1.0 };
     let px = (w.min(h) * t.ukuran / 100.0 * kecil).max(10.0);
     let tebal = if matches!(t.gaya.as_str(), "tebal" | "3d" | "garis") { "700" } else { "400" };
@@ -59,9 +71,13 @@ fn tulis_teks(x: &JsValue, t: &Teks, w: f64, h: f64, a: f64) {
     set(x, "textBaseline", "middle");
     set(x, "lineJoin", "round");
     set(x, "globalAlpha", a);
-    let geser = if t.animasi == "naik" { (1.0 - a) * px } else { 0.0 };
+    let mut geser = if anim == "naik" { (1.0 - a) * px } else { 0.0 };
+    if t.loop_anim == "layang" { geser += (waktu * 3.0).sin() * px * 0.18; }
     call(x, "translate", &[(w / 2.0).into(), (h * t.posisi / 100.0 + geser).into()]);
-    if t.animasi == "zoom" { let s = 0.6 + 0.4 * a; call(x, "scale", &[s.into(), s.into()]); }
+    let mut s = if anim == "zoom" { 0.6 + 0.4 * a } else { 1.0 };
+    if t.loop_anim == "denyut" { s *= 1.0 + 0.06 * (waktu * 6.0).sin(); }
+    call(x, "scale", &[s.into(), s.into()]);
+    if t.loop_anim == "goyang" { call(x, "rotate", &[((waktu * 5.0).sin() * 0.05).into()]); }
     let baris: Vec<&str> = t.isi.lines().collect();
     for (i, s) in baris.iter().enumerate() {
         let y = (i as f64 - (baris.len() as f64 - 1.0) / 2.0) * px * 1.25;
@@ -151,8 +167,10 @@ pub fn lukis(x: &JsValue, bersih: &JsValue, lalu: &JsValue, w: f64, h: f64, s: &
     for tx in s.teks {
         let akhir = if tx.selesai > tx.mulai { tx.selesai } else { s.total };
         if s.global < tx.mulai || s.global >= akhir { continue; }
-        let a = if tx.animasi == "tidak" { 1.0 } else { halus((s.global - tx.mulai) / 0.6).min(halus((akhir - s.global) / 0.6)) };
-        tulis_teks(x, tx, w, h, a);
+        let (muncul, sisa) = (s.global - tx.mulai, akhir - s.global);
+        let anim = if muncul <= sisa { &tx.animasi } else { &tx.keluar_anim };
+        let a = if anim == "tidak" { 1.0 } else { halus(muncul.min(sisa) / 0.6) };
+        tulis_teks(x, tx, w, h, a, anim, muncul);
     }
 }
 

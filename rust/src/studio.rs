@@ -85,7 +85,9 @@ const HTML_TEKS: &str = r##"
 <div class="grid2">
 <div class="grup">Gaya<div class="pilihan gaya"><button type="button" data-a="opsi" data-val="biasa" class="on">Biasa</button><button type="button" data-a="opsi" data-val="tebal">Tebal</button><button type="button" data-a="opsi" data-val="kecil">Kecil</button><button type="button" data-a="opsi" data-val="3d">3D</button><button type="button" data-a="opsi" data-val="neon">Neon</button><button type="button" data-a="opsi" data-val="garis">Garis</button><button type="button" data-a="opsi" data-val="kotak">Kotak</button></div></div>
 </div><div class="hal hal2"><div class="grup">Huruf<div class="pilihan font"><button type="button" data-a="opsi" data-val="Jakarta, sans-serif" class="on">Jakarta</button><button type="button" data-a="opsi" data-val="Pensil, cursive">Pensil</button><button type="button" data-a="opsi" data-val="serif">Serif</button><button type="button" data-a="opsi" data-val="monospace">Ketik</button><button type="button" data-a="opsi" data-val="Impact, sans-serif-condensed, sans-serif">Poster</button><button type="button" data-a="opsi" data-val="cursive">Sambung</button></div></div>
-<div class="grup">Animasi<div class="pilihan animasi"><button type="button" data-a="opsi" data-val="pudar" class="on">Pudar</button><button type="button" data-a="opsi" data-val="naik">Naik</button><button type="button" data-a="opsi" data-val="zoom">Zoom</button><button type="button" data-a="opsi" data-val="tidak">Diam</button></div></div>
+<div class="grup">Animasi masuk<div class="pilihan animasi"><button type="button" data-a="opsi" data-val="pudar" class="on">Pudar</button><button type="button" data-a="opsi" data-val="naik">Naik</button><button type="button" data-a="opsi" data-val="zoom">Zoom</button><button type="button" data-a="opsi" data-val="tidak">Diam</button></div></div>
+<div class="grup">Animasi keluar<div class="pilihan keluar-a"><button type="button" data-a="opsi" data-val="pudar" class="on">Pudar</button><button type="button" data-a="opsi" data-val="naik">Turun</button><button type="button" data-a="opsi" data-val="zoom">Zoom</button><button type="button" data-a="opsi" data-val="tidak">Diam</button></div></div>
+<div class="grup">Selama tampil<div class="pilihan loop-a"><button type="button" data-a="opsi" data-val="tidak" class="on">Diam</button><button type="button" data-a="opsi" data-val="denyut">Denyut</button><button type="button" data-a="opsi" data-val="goyang">Goyang</button><button type="button" data-a="opsi" data-val="layang">Melayang</button></div></div>
 <div class="grup">Warna<div class="pilihan warna"><button type="button" data-a="opsi" data-val="#ffffff" style="background:#ffffff" aria-label="#ffffff" class="on"></button><button type="button" data-a="opsi" data-val="#000000" style="background:#000000" aria-label="#000000"></button><button type="button" data-a="opsi" data-val="#ffd21f" style="background:#ffd21f" aria-label="#ffd21f"></button><button type="button" data-a="opsi" data-val="#ff4d4d" style="background:#ff4d4d" aria-label="#ff4d4d"></button><button type="button" data-a="opsi" data-val="#3ddc84" style="background:#3ddc84" aria-label="#3ddc84"></button><button type="button" data-a="opsi" data-val="#3da9ff" style="background:#3da9ff" aria-label="#3da9ff"></button><button type="button" data-a="opsi" data-val="#ff6fd8" style="background:#ff6fd8" aria-label="#ff6fd8"></button></div></div>
 <label>Muncul (detik)<input type="number" class="mulai" min="0" step="0.5" value="0"></label>
 <label>Hilang (detik)<input type="number" class="selesai" min="0" step="0.5" placeholder="akhir"></label>
@@ -136,7 +138,7 @@ impl St {
     fn teks(&self) -> Vec<Teks> {
         semua(&self.panel, ".blok-teks").iter().map(|t| Teks {
             isi: val(t, ".isi"), gaya: val(t, ".gaya"), font: val(t, ".font"), warna: val(t, ".warna"), ukuran: num(t, ".ukuran"),
-            posisi: num(t, ".posisi"), mulai: num(t, ".mulai"), selesai: num(t, ".selesai"), animasi: val(t, ".animasi"),
+            posisi: num(t, ".posisi"), mulai: num(t, ".mulai"), selesai: num(t, ".selesai"), animasi: val(t, ".animasi"), keluar_anim: val(t, ".keluar-a"), loop_anim: val(t, ".loop-a"),
         }).filter(|t| !t.isi.trim().is_empty()).collect()
     }
     fn musik_atur(&self) -> Option<Musik> {
@@ -180,6 +182,7 @@ impl St {
         if self.klip.is_empty() { return; }
         if self.main { return self.jeda(); }
         self.main = true;
+        self.sentuh = false;
         self.macet = 0;
         for k in &self.klip { set(&k.video, "muted", false); }
         set(&q(&self.panel, ".putar"), "innerHTML", JEDA);
@@ -221,8 +224,13 @@ impl St {
                 } else { self.t = self.total(); self.jeda(); }
             } else {
                 let asli = self.awal(self.aktif) + lokal.max(0.0);
-                let halus = self.t + if get(&v, "paused").is_truthy() { 0.0 } else { self.dt };
-                self.t = if (halus - asli).abs() < 0.12 { halus + (asli - halus) * 0.1 } else { asli };
+                let awal = self.awal(self.aktif);
+                // waktu tidak pernah mundur; di awal klip transisi tetap jalan walau video baru belum siap
+                if !get(&v, "seeking").is_truthy() || self.t - awal < 0.25 {
+                    let macet = get(&v, "paused").is_truthy() && self.t - awal >= 0.25;
+                    let maju = if macet { 0.0 } else { self.dt };
+                    self.t = (self.t + maju).min((asli + 0.1).max(awal + 0.25)).max(asli).max(self.t).min(awal + k.len());
+                }
                 if let Some(n) = self.klip.get(self.aktif + 1) {
                     let lain = n.video != v && !foto(&n.file) && !get(&n.video, "seeking").is_truthy();
                     if lain && (angka(&n.video, "currentTime") - n.mulai).abs() > 0.05 { set(&n.video, "currentTime", n.mulai); }
@@ -236,7 +244,9 @@ impl St {
         let k = &self.klip[i];
         if foto(&k.file) || (!get(&k.video, "seeking").is_truthy() && angka(&k.video, "readyState") >= 2.0) { muat(&self.bersih, &k.video); }
         let (lokal, durasi) = ((self.t - awal).clamp(0.0, k.len()), num(&self.panel, ".durasi"));
-        let teks = self.teks();
+        let mut teks = self.teks();
+        // saat dijeda teks ditampilkan penuh supaya langsung terlihat
+        if !self.main { for x in &mut teks { x.animasi = "tidak".into(); x.keluar_anim = "tidak".into(); x.loop_anim = "tidak".into(); } }
         let zoom = zoom_di(&k.kunci, k.dasar, k.mulai + lokal);
         perbesar(&konteks2d(&self.zoom), &self.bersih, angka(&self.zoom, "width"), angka(&self.zoom, "height"), zoom);
         if self.main && !k.kunci.is_empty() {
@@ -713,11 +723,94 @@ fn buat_editor(m: JsValue) -> S {
 
 #[wasm_bindgen]
 pub fn studio(card: JsValue, api: JsValue, m: JsValue) {
+    let pertama = EDITOR.with(|e| e.borrow().is_none());
     API.with(|a| a.replace(api.clone()));
     let s = EDITOR.with(|e| e.borrow_mut().get_or_insert_with(|| buat_editor(m)).clone());
     let panel = s.borrow().panel.clone();
     call(&card, "append", &[panel]);
+    if pertama {
+        let x = s.clone();
+        spawn_local(async move {
+            pulihkan(&x).await;
+            let y = x.clone();
+            call(&js_sys::global(), "setInterval", &[cb(move |_| simpan_draf(&y)), 1500.into()]);
+        });
+    }
     // keluar ruang = jeda pratinjau dan hentikan ekspor
     let x = s.clone();
-    call(&api, "onClose", &[cb(move |_| { x.borrow_mut().jeda(); BATAL.with(|b| b.set(true)); })]);
+    call(&api, "onClose", &[cb(move |_| { x.borrow_mut().jeda(); simpan_draf(&x); BATAL.with(|b| b.set(true)); })]);
+}
+
+const PILIHAN_TEKS: [&str; 6] = [".gaya", ".font", ".warna", ".animasi", ".keluar-a", ".loop-a"];
+const ISIAN_TEKS: [&str; 5] = [".isi", ".ukuran", ".posisi", ".mulai", ".selesai"];
+const ISIAN_PANEL: [&str; 2] = [".durasi", ".vol-video"];
+thread_local! { static TERAKHIR: std::cell::RefCell<String> = Default::default(); }
+
+/// Simpan video dan semua editan ke HP; semua klip dihapus = draf ikut terhapus
+fn simpan_draf(s: &S) {
+    let Ok(st) = s.try_borrow() else { return };
+    let larik = |v: &[f64]| -> JsValue { v.iter().map(|&n| JsValue::from(n)).collect::<Array>().into() };
+    let klip: Array = st.klip.iter().map(|k| obj(&[
+        ("file", k.file.clone()), ("nama", get(&k.file, "name")), ("besar", get(&k.file, "size")),
+        ("mulai", k.mulai.into()), ("selesai", k.selesai.into()), ("efek", k.efek.as_str().into()),
+        ("dasar", larik(&[k.dasar.0, k.dasar.1, k.dasar.2])),
+        ("kunci", k.kunci.iter().map(|u| larik(&[u.0, u.1, u.2, u.3])).collect::<Array>().into()),
+    ])).collect();
+    let teks: Array = semua(&st.panel, ".blok-teks").iter().map(|t| {
+        ISIAN_TEKS.iter().chain(&PILIHAN_TEKS).map(|k| JsValue::from(val(t, k))).collect::<Array>()
+    }).collect();
+    let panel: Array = ISIAN_PANEL.iter().map(|k| JsValue::from(val(&st.panel, k))).collect();
+    let penutup = val(&st.panel, ".penutup");
+    let rasio = val(&st.panel, ".rasio");
+    let musik = get(&q(&st.panel, ".file-musik"), "berkas");
+    let data = obj(&[("klip", klip.into()), ("teks", teks.into()), ("panel", panel.into()), ("penutup", penutup.as_str().into()),
+        ("rasio", rasio.as_str().into()), ("bingkai", cek(&st.panel, ".bingkai").into()), ("musik", musik.clone()), ("namaMusik", get(&musik, "name"))]);
+    let tanda = js_sys::JSON::stringify(&data).map(String::from).unwrap_or_default();
+    if TERAKHIR.with(|t| t.replace(tanda.clone())) == tanda { return; }
+    call(&js_sys::global(), "drafSimpan", &[if st.klip.is_empty() { JsValue::NULL } else { data }]);
+}
+
+async fn pulihkan(s: &S) {
+    let janji = call(&js_sys::global(), "drafMuat", &[]);
+    let Ok(d) = JsFuture::from(Promise::resolve(&janji)).await else { return };
+    if !d.is_object() || !s.borrow().klip.is_empty() { return; }
+    let panel = s.borrow().panel.clone();
+    let pilih = |akar: &JsValue, kelas: &str, v: &str| { call(&q(akar, &format!("{kelas} [data-val=\"{v}\"]")), "click", &[]); };
+    let isi = |akar: &JsValue, kelas: &str, v: &JsValue| { set(&q(akar, kelas), "value", v.clone()); };
+    let mut siap = Vec::new();
+    {
+        let mut st = s.borrow_mut();
+        for x in Array::from(&get(&d, "klip")).iter() {
+            let file = get(&x, "file");
+            let alamat = url("createObjectURL", &file).as_string().unwrap_or_default();
+            let mut k = klip_baru(&mut st, file, alamat);
+            k.mulai = angka(&x, "mulai");
+            k.selesai = angka(&x, "selesai");
+            k.efek = str_(&x, "efek");
+            let n = |a: &Array, i: u32| a.get(i).as_f64().unwrap_or(0.0);
+            let a = Array::from(&get(&x, "dasar"));
+            k.dasar = (n(&a, 0), n(&a, 1), n(&a, 2));
+            k.kunci = Array::from(&get(&x, "kunci")).iter().map(|u| { let a = Array::from(&u); (n(&a, 0), n(&a, 1), n(&a, 2), n(&a, 3)) }).collect();
+            siap.push(k.id);
+            st.klip.push(k);
+        }
+        let musik = get(&d, "musik");
+        if musik.is_object() { pasang_musik(&st, musik); }
+    }
+    for t in Array::from(&get(&d, "teks")).iter() {
+        let v = Array::from(&t);
+        let blok = el("div", &[("className", "blok-teks berhalaman".into()), ("innerHTML", HTML_TEKS.into())], &[]);
+        awali(&blok);
+        set(&get(&blok, "dataset"), "hal", "1");
+        call(&q(&panel, ".daftar-teks"), "append", &[blok.clone()]);
+        for (i, k) in ISIAN_TEKS.iter().enumerate() { isi(&blok, k, &v.get(i as u32)); }
+        for (i, k) in PILIHAN_TEKS.iter().enumerate() { pilih(&blok, k, &v.get((i + ISIAN_TEKS.len()) as u32).as_string().unwrap_or_default()); }
+    }
+    let p = Array::from(&get(&d, "panel"));
+    for (i, k) in ISIAN_PANEL.iter().enumerate() { isi(&panel, k, &p.get(i as u32)); }
+    set(&q(&panel, ".bingkai"), "checked", get(&d, "bingkai"));
+    pilih(&panel, ".penutup", &str_(&d, "penutup"));
+    pilih(&panel, ".rasio", &str_(&d, "rasio"));
+    s.borrow_mut().gambar_ulang();
+    for id in siap { spawn_local(siapkan(s.clone(), id)); }
 }
