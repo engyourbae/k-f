@@ -22,6 +22,7 @@ mod render;
 mod studio;
 mod folder;
 mod teksfile;
+mod tte;
 mod galeri;
 
 pub(crate) fn luma(d: &[u8], i: usize) -> f32 {

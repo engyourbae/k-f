@@ -79,14 +79,15 @@ impl Alat {
                 a.simpan();
             }));
         }
-        galeri(self.list.clone(), files.iter().collect(), opsi);
         if self.id == "zip" {
             let kotak = call(&get(&self.list, "parentElement"), "querySelector", &[".folder-zip".into()]);
             if kotak.is_object() {
                 let a = self.clone();
-                crate::folder::gambar(&kotak, &self.list, &files.iter().collect(), cb(move |_| a.gambar()).unchecked_into());
+                crate::folder::gambar(&kotak, &self.list, &files.iter().collect(), cb(move |_| a.gambar()).unchecked_into(), cb(move |f: JsValue| lihat(f.clone(), get(&f, "name"))));
             }
         }
+        let tampil: Array = files.iter().filter(|f| self.id != "zip" || get(f, "folder").as_string().map_or(true, |n| n.is_empty())).collect();
+        galeri(self.list.clone(), tampil, opsi);
     }
     fn bebaskan(&self) {
         for k in [&self.list, &self.out] { galeri(k.clone(), Array::new(), JsValue::UNDEFINED); }

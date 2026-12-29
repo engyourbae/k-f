@@ -34,7 +34,7 @@ fn tombol(label: &str, kelas: &str, f: impl FnMut(JsValue) + 'static) -> JsValue
 }
 
 /// Gambar ulang daftar folder; `daftar_file` = galeri unggahan tempat centang berada
-pub fn gambar(kotak: &JsValue, daftar_file: &JsValue, files: &Array, ulang: Function) {
+pub fn gambar(kotak: &JsValue, daftar_file: &JsValue, files: &Array, ulang: Function, buka: JsValue) {
     let (daftar, isi) = muat();
     let folder: Vec<String> = daftar.iter().filter_map(|x| x.as_string()).collect();
     // tanpa folder buatan, Zip memisahkan sendiri menurut jenis
@@ -73,11 +73,13 @@ pub fn gambar(kotak: &JsValue, daftar_file: &JsValue, files: &Array, ulang: Func
     urut.sort_by_key(|n| OTOMATIS.iter().position(|x| x == n).unwrap_or(OTOMATIS.len()));
     for nama in urut {
         let milik: Vec<JsValue> = files.iter().filter(|f| teks(&isi, &id_file(f)) == nama).collect();
-        let mut anak = vec![el("b", &[("textContent", format!("📁 {nama} ({})", milik.len()).into())], &[])];
+        let mut anak = vec![el("b", &[], &[crate::popup::icon("zip"), el("span", &[("textContent", format!(" {nama} ({})", milik.len()).into())], &[])])];
         for f in milik {
             let (d, i, ok, k) = (daftar.clone(), isi.clone(), selesai.clone(), id_file(&f));
             let keluar = tombol("Keluarkan", "", move |_| { let _ = Reflect::delete_property(i.unchecked_ref::<Object>(), &k.as_str().into()); simpan(&d, &i); ok(); });
-            anak.push(el("div", &[("className", "baris".into())], &[el("span", &[("textContent", teks(&f, "name").into())], &[]), keluar]));
+            let (b, file) = (buka.clone(), f.clone());
+            let lihat = tombol("Lihat", "", move |_| { call(&b, "call", &[JsValue::NULL, file.clone()]); });
+            anak.push(el("div", &[("className", "baris".into())], &[el("span", &[("textContent", teks(&f, "name").into())], &[]), lihat, keluar]));
         }
         let (d, i, ok, list, semua, n) = (daftar.clone(), isi.clone(), selesai.clone(), daftar_file.clone(), files.clone(), nama.clone());
         let masuk = tombol("Masukkan yang dicentang", "", move |_| {
