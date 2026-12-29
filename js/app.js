@@ -1,4 +1,4 @@
-import init, {draw, ai_upscale as aiUpscale, konstanta_filter, detail_foto as detail, warna_foto as color, hapus_latar, batal_hapus_latar, lepas_mesin, open_editor as openEditor} from '../wasm/kecilin.js';
+import init, {draw, ai_upscale as aiUpscale, konstanta_filter, detail_foto as detail, warna_foto as color, hapus_latar, batal_hapus_latar, lepas_mesin, open_editor as openEditor, galeri, pratinjau} from '../wasm/kecilin.js';
 import {Input,ALL_FORMATS,BlobSource,Output,Mp4OutputFormat,BufferTarget,Conversion} from '../vendor/mediabunny.min.mjs';
 
 import {catat} from './riwayat.js';
@@ -51,12 +51,12 @@ const openInput = () => new Input({formats:ALL_FORMATS, source:new BlobSource(fi
 
 async function load(f, saved){
   if(!f || job) return;
-  if(!saved){ await Promise.all(['result','shots','set'].map(drop)); put('video', f); }
-  file = f; meta = null;
+  if(!saved){ await drop('set'); put('video', f); addVideos([f]); }
+  file = f; meta = null; drawVideos();
   URL.revokeObjectURL(srcUrl); srcUrl = URL.createObjectURL(f);
   video.src = srcUrl;
   $('work').hidden = false; $('result').hidden = true; $('status').textContent = '';
-  $('shots').innerHTML = ''; $('all').hidden = true; $('go').disabled = true;
+  $('go').disabled = true;
   $('info').textContent = `${f.name} (${size(f.size)}), membaca…`;
   try{
     const input = openInput();
@@ -148,7 +148,7 @@ $('go').onclick = async () => {
       p = plan(p.target/r.blob.size*0.95); r = await encode({...p, trim});
     }
     const done = {blob:r.blob, name:base()+'-kecil.mp4', before:file.size};
-    showResult(done); put('result', done); catat(done.blob, done.name);
+    showResult(done); put('result', done); results.unshift(done); put('results', results); drawResults(); catat(done.blob, done.name);
     ask('Video sudah jadi', `${size(file.size)} menjadi ${size(r.blob.size)}`);
     $('status').textContent = (r.blob.size > p.target*1.03 ? 'Selesai, tapi masih di atas target. Turunkan resolusi atau target.' : 'Selesai.') + (r.noAudio ? ' Suara tidak bisa diproses di browser ini.' : '');
   }catch(e){ $('status').textContent = cancelled ? 'Kompresi dibatalkan.' : 'Gagal: ' + e.message; if(!cancelled) ask('Gagal mengompres', e.message); }
@@ -231,6 +231,17 @@ async function delShot(box){
   URL.revokeObjectURL(box.url); box.remove(); select(next);
 }
 $('drop1').onclick = () => delShot(current);
+const dropPicked = document.createElement('button'), dropShots = document.createElement('button');
+dropPicked.type = dropShots.type = 'button'; dropPicked.className = dropShots.className = 'wide red';
+dropShots.textContent = 'Hapus semua foto'; $('all').after(dropPicked, dropShots);
+const picked = () => shots().filter(x => x.querySelector('.pilih').checked);
+function countShots(){ const n = picked().length; dropPicked.textContent = `Hapus dipilih (${n})`; dropPicked.disabled = !n; }
+async function removeShots(list){
+  if(!list.length || !await ask('Hapus foto?', `${list.length} foto akan dihapus.`, {cancel:true, yes:'Hapus'})) return;
+  list.forEach(x => { URL.revokeObjectURL(x.url); x.remove(); });
+  select(shots()[0]); countShots();
+}
+dropPicked.onclick = () => removeShots(picked()); dropShots.onclick = () => removeShots(shots()); countShots();
 $('all').onclick = async () => { for(const x of shots()){ save(x); await new Promise(r => setTimeout(r,400)); } };
 
 document.querySelectorAll('[data-step]').forEach(b => b.onclick = () => {
@@ -280,23 +291,66 @@ $('lens').onclick = e => {
 $('play').onclick = () => { playEnd = cut().end; video.currentTime = cut().start; video.play(); };
 video.ontimeupdate = () => { if(playEnd !== null && video.currentTime >= playEnd){ video.pause(); playEnd = null; } };
 
-// Hapus video supaya bisa pilih ulang
-$('del').onclick = $('clear').onclick = async e => {
-  const all = e.currentTarget.id === 'clear';
-  if(job || !await ask(all ? 'Hapus semua?' : 'Hapus video?', all ? 'Video, hasil kompres, dan semua foto dihapus.' : 'Hasil kompres dan screenshot video ini ikut dihapus. Foto di Hapus BG tetap ada.', {cancel:true, yes:'Hapus'})) return;
+// Hapus video yang sedang dibuka, atau semua data
+$('del').onclick = async () => {
+  if(job || !await ask('Hapus video ini?', 'Video lain, hasil, dan screenshot tetap ada.', {cancel:true, yes:'Hapus'})) return;
+  removeVideos(videos.filter(v => same(v, file)));
+};
+$('clear').onclick = async () => {
+  if(job || !await ask('Hapus semua?', 'Semua video, hasil kompres, dan foto dihapus.', {cancel:true, yes:'Hapus'})) return;
+  videos = []; results = []; drawVideos(); drawResults(); drop('videos'); drop('results');
   [video, $('out')].forEach(v => { v.pause(); v.removeAttribute('src'); v.load(); });
   [...$('shots').children].forEach(x => URL.revokeObjectURL(x.url));
   URL.revokeObjectURL(srcUrl); URL.revokeObjectURL(outUrl);
   file = meta = null; playEnd = null; $('file').value = '';
   $('dl').removeAttribute('href');
   $('shots').innerHTML = ''; $('status').textContent = $('sstatus').textContent = '';
-  $('work').hidden = true; $('result').hidden = true; $('all').hidden = true;
+  $('work').hidden = true; $('result').hidden = true;
   $('info').textContent = 'atau seret ke sini';
   preset = 1; $('mute').checked = false;
-  if(all){ Object.keys(localStorage).filter(k => k === 'tool' || k.startsWith('text:')).forEach(k => localStorage.removeItem(k)); clearTimeout(keepTimer); keepTimer = hdId = null; hdItems = []; hdBase = hdOrig = null; $('hdlist').replaceChildren(); $('hdview').hidden = $('mix').hidden = true; $('hdstatus').textContent = ''; $('bglist').querySelectorAll('figure').forEach(x => x.remove()); $('bgstatus').textContent = ''; await store('readwrite', s => s.clear()).catch(() => {}); }
-  else await Promise.all(['video','result','shots','set'].map(drop));
+  { Object.keys(localStorage).filter(k => k === 'tool' || k.startsWith('text:')).forEach(k => localStorage.removeItem(k)); clearTimeout(keepTimer); keepTimer = hdId = null; hdItems = []; hdBase = hdOrig = null; $('hdlist').replaceChildren(); $('hdview').hidden = $('mix').hidden = true; $('hdstatus').textContent = ''; photos = []; drawPhotos(); $('bgstatus').textContent = ''; await store('readwrite', s => s.clear()).catch(() => {}); }
 };
-$('file').onchange = e => load(e.target.files[0]);
+$('file').multiple = true;
+$('file').onchange = e => { const list = [...e.target.files]; e.target.value = ''; if(list.length && !job){ addVideos(list); load(list[0]); } };
+
+// Daftar video dan hasil: unggahan baru tidak menimpa yang lama
+let videos = [], results = [];
+const vlist = document.createElement('div'), rlist = document.createElement('div');
+vlist.id = 'vlist'; $('drop').after(vlist); $('result').after(rlist);
+const see = (blob, name) => pratinjau(blob, name, url => import(url));
+const same = (a, b) => a && b && a.name === b.name && a.size === b.size && a.lastModified === b.lastModified;
+function addVideos(list){
+  const baru = list.filter(f => !videos.some(v => same(v, f)));
+  if(baru.length){ videos.push(...baru); put('videos', videos); }
+  drawVideos();
+}
+function drawVideos(){
+  galeri(vlist, videos, {judul:'Video diunggah', aktif:videos.find(v => same(v, file)), buka:f => load(f), hapus:removeVideos});
+}
+function removeVideos(list){
+  if(job) return;
+  videos = videos.filter(v => !list.includes(v)); put('videos', videos);
+  if(!list.some(v => same(v, file))) return drawVideos();
+  closeVideo();
+  if(videos.length) load(videos[videos.length-1]); else drawVideos();
+}
+function closeVideo(){
+  video.pause(); video.removeAttribute('src'); video.load(); URL.revokeObjectURL(srcUrl);
+  file = meta = null; playEnd = null; $('file').value = '';
+  $('work').hidden = true; $('status').textContent = $('sstatus').textContent = '';
+  $('info').textContent = 'atau seret ke sini';
+  drop('video'); drop('set');
+}
+function drawResults(){
+  galeri(rlist, results, {judul:'Hasil kompres', buka:r => { showResult(r); put('result', r); $('result').scrollIntoView({behavior:'smooth'}); },
+    hapus:list => { results = results.filter(r => !list.includes(r)); put('results', results); drawResults(); }});
+}
+Promise.all([get('videos'), get('results'), get('video'), get('result')]).then(([v, r, f, one]) => {
+  videos = [...(v || []), ...videos];
+  if(f && !videos.some(x => same(x, f))) videos.push(f);
+  results = r || (one ? [one] : []);
+  drawVideos(); drawResults();
+});
 addEventListener('dragover', e => e.preventDefault());
 addEventListener('drop', e => { e.preventDefault(); if(document.body.classList.contains('bg')) ($('tab-h').hidden ? cutOut : enhance)(e.dataTransfer.files[0]); else load(e.dataTransfer.files[0]); });
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
@@ -307,7 +361,9 @@ function addShot(file, info){
   img.alt = info;
   const del = iconButton('x', '', e => { e.stopPropagation(); delShot(box); });
   del.className = 'x'; del.setAttribute('aria-label','Hapus foto ini');
-  box.append(img, del); box.onclick = () => select(box);
+  const tick = document.createElement('input'); tick.type = 'checkbox'; tick.className = 'pilih'; tick.setAttribute('aria-label','Pilih foto');
+  tick.onclick = e => e.stopPropagation(); tick.onchange = countShots;
+  box.append(img, tick, del); box.onclick = () => select(box);
   $('shots').append(box); return box;
 }
 $('gscroll').oninput = e => select(shots()[+e.target.value]);
@@ -315,6 +371,8 @@ $('scrub').oninput = e => { video.pause(); video.currentTime = +e.target.value; 
 ['timeupdate','seeked'].forEach(n => video.addEventListener(n, () => { $('scrub').value = video.currentTime; $('now').textContent = clock(video.currentTime); }));
 $('delres').onclick = async () => {
   if(!await ask('Hapus hasil kompres?', '', {cancel:true, yes:'Hapus'})) return;
+  const shown = await get('result');
+  results = results.filter(r => !(r.name === shown?.name && r.blob.size === shown.blob.size)); put('results', results); drawResults();
   $('out').removeAttribute('src'); $('out').load(); $('dl').removeAttribute('href');
   URL.revokeObjectURL(outUrl); $('result').hidden = true; $('status').textContent = ''; drop('result');
 };
@@ -355,27 +413,18 @@ $('pick').onclick = e => { if(e.target === $('pick')) $('pick').close(); };
 let photos = [], busy = false;
 const savePhotos = () => photos.length ? put('bg', photos) : drop('bg');
 function drawPhotos(){
-  $('bglist').querySelectorAll('img').forEach(x => URL.revokeObjectURL(x.src));
-  $('bglist').replaceChildren(...photos.map(file => {
-    const f = document.createElement('figure'), img = new Image(), p = document.createElement('p'), row = document.createElement('div');
-    f.className = 'card'; img.src = URL.createObjectURL(file); img.alt = file.name; img.className = 'cut';
-    p.textContent = `${file.name}, ${size(file.size)}`; row.className = 'grid2';
-    row.append(iconButton('down', 'Unduh PNG', () => save({url:img.src, file})),
-      iconButton('trash', 'Hapus', async () => { if(await ask('Hapus foto ini?', file.name, {cancel:true, yes:'Hapus'})){ photos = photos.filter(x => x !== file); drop('orig:'+file.lastModified); drop('draft:'+file.lastModified); savePhotos(); drawPhotos(); } }));
-    const fix = iconButton('magic', 'Rapikan manual', async () => {
-      const key = 'draft:'+file.lastModified;
-      const blob = await openEditor(await get(key) || file, await get('orig:'+file.lastModified), b => put(key, b));
-      await drop(key);
-      if(!blob) return;
-      photos = photos.map(x => x === file ? new File([blob], file.name, {type:'image/png', lastModified:file.lastModified}) : x);
-      savePhotos(); drawPhotos();
-    });
-    fix.className = 'wide';
-    f.append(img, p, fix, row); return f;
-  }));
+  galeri($('bglist'), photos, {judul:'Hasil tanpa latar', buka:f => see(f, f.name), aksi:f => ['Rapikan', fixPhoto],
+    hapus:list => { list.forEach(f => { drop('orig:'+f.lastModified); drop('draft:'+f.lastModified); }); photos = photos.filter(x => !list.includes(x)); savePhotos(); drawPhotos(); }});
 }
-// tombol Hapus semua menghapus elemennya, sinkronkan datanya
-new MutationObserver(() => { if(!$('bglist').children.length) photos = []; }).observe($('bglist'), {childList:true});
+async function fixPhoto(file){
+  const key = 'draft:'+file.lastModified;
+  const blob = await openEditor(await get(key) || file, await get('orig:'+file.lastModified), b => put(key, b));
+  await drop(key);
+  if(!blob) return;
+  photos = photos.map(x => x === file ? new File([blob], file.name, {type:'image/png', lastModified:file.lastModified}) : x);
+  savePhotos(); drawPhotos();
+}
+
 $('bgstop').onclick = () => batal_hapus_latar();
 // Buang mesin HD lama (±110 MB) dari penyimpanan
 globalThis.caches?.open('transformers-cache').then(async c => { for(const k of await c.keys()) if(k.url.includes('birefnet')) c.delete(k); }).catch(() => {});
@@ -476,15 +525,10 @@ async function enhance(file){
   hdBusy = false; $('hdstop').hidden = true; $('hdfile').disabled = $('clear').disabled = false;
 }
 function drawHd(){
-  $('hdlist').querySelectorAll('img').forEach(x => URL.revokeObjectURL(x.src));
-  $('hdlist').replaceChildren(...(hdItems.length ? [Object.assign(document.createElement('h2'), {textContent:'Riwayat'})] : []), ...hdItems.map(file => {
-    const f = document.createElement('figure'), img = new Image(), p = document.createElement('p'), row = document.createElement('div');
-    f.className = 'card'; img.src = URL.createObjectURL(file); img.alt = file.name; img.className = 'cut';
-    p.textContent = `${file.name}, ${size(file.size)}`; row.className = 'grid2';
-    row.append(iconButton('down', 'Unduh', () => save({url:img.src, file})),
-      iconButton('trash', 'Hapus', async () => { if(await ask('Hapus foto ini?', file.name, {cancel:true, yes:'Hapus'})){ hdDeleted.add(file.lastModified); if(hdId === file.lastModified){ hdId = null; clearTimeout(keepTimer); keepTimer = null; } hdItems = hdItems.filter(x => x.lastModified !== file.lastModified); put('hd', hdItems); drawHd(); } }));
-    f.append(img, p, row); return f;
-  }));
+  galeri($('hdlist'), hdItems, {judul:'Hasil tersimpan', buka:f => see(f, f.name), hapus:list => {
+    list.forEach(f => { hdDeleted.add(f.lastModified); if(hdId === f.lastModified){ hdId = null; clearTimeout(keepTimer); keepTimer = null; } });
+    hdItems = hdItems.filter(x => !list.includes(x)); put('hd', hdItems); drawHd();
+  }});
 }
 $('hdfile').onchange = e => { enhance(e.target.files[0]); e.target.value = ''; };
 $('hdstop').onclick = () => hdAbort?.abort();
@@ -587,10 +631,10 @@ async function saveSession(){ if(hdBase) await put('hdsession', {base:await blob
 // Pulihkan data setelah refresh
 (async () => {
   const [f, result, list, set] = await Promise.all(['video','result','shots','set'].map(get));
+  if(list?.length){ list.forEach(x => addShot(x.file, x.info)); select(shots()[0]); countShots(); }
   if(!f) return;
   await load(f, {set});
   if(result) showResult(result);
-  if(list?.length){ list.forEach(x => addShot(x.file, x.info)); select(shots()[0]); }
   navigator.storage?.persist?.();
 })();
 
