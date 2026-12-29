@@ -12,7 +12,7 @@ use wasm_bindgen_futures::{spawn_local, JsFuture};
 struct Klip { id: u32, file: JsValue, url: String, video: JsValue, dur: f64, mulai: f64, selesai: f64, efek: String, kecil: JsValue, ekor: JsValue }
 impl Klip { fn len(&self) -> f64 { (self.selesai - self.mulai).max(0.0) } }
 
-struct St { panel: JsValue, klip: Vec<Klip>, nomor: u32, penutup: String, t: f64, aktif: usize, pilih: usize, main: bool, layar: JsValue, bersih: JsValue, lalu: JsValue, musik: JsValue }
+struct St { macet: u32, panel: JsValue, klip: Vec<Klip>, nomor: u32, penutup: String, t: f64, aktif: usize, pilih: usize, main: bool, layar: JsValue, bersih: JsValue, lalu: JsValue, musik: JsValue }
 type S = Rc<RefCell<St>>;
 
 thread_local! {
@@ -21,12 +21,13 @@ thread_local! {
     static BATAL: Rc<Cell<bool>> = Rc::new(Cell::new(false));
 }
 
+const PPS: f64 = 24.0;
 const EFEK: [(&str, &str, &str); 5] = [("tidak", "✂", "Langsung"), ("halus", "◎", "Halus"), ("gelap", "◐", "Gelap"), ("blur", "◌", "Blur"), ("tirai", "▤", "Tirai")];
 
 const HTML: &str = r##"
 <div class="layar"><canvas width="640" height="360"></canvas><p class="kosong">Tambahkan video untuk mulai mengedit</p></div>
 <div class="kendali"><button type="button" data-a="putar" class="putar" aria-label="Putar atau jeda">▶</button><input type="range" class="geser" min="0" max="0" step="0.05" value="0" aria-label="Posisi video"><span class="waktu">0:00 / 0:00</span></div>
-<div class="timeline"></div>
+<div class="jalur"><div class="timeline"></div></div>
 <label class="tambah">＋ Tambah video<input type="file" class="file-video" accept="video/*" multiple hidden></label>
 <div class="gudang"></div>
 <div class="alat-edit"><button type="button" data-tab="klip" class="on">✂<small>Potong</small></button><button type="button" data-tab="transisi">◐<small>Transisi</small></button><button type="button" data-tab="teks">T<small>Teks</small></button><button type="button" data-tab="musik">♪<small>Musik</small></button><button type="button" data-tab="ekspor">⬇<small>Simpan</small></button></div>
@@ -39,7 +40,7 @@ const HTML: &str = r##"
 <div class="grid2"><button type="button" data-a="kiri">← Pindah ke depan</button><button type="button" data-a="kanan">Pindah ke belakang →</button><button type="button" data-a="ganda">⧉ Gandakan</button><button type="button" data-a="hapus" class="red">🗑 Hapus klip</button></div>
 </section>
 
-<section data-p="transisi" hidden>
+<section data-p="transisi">
 <p class="judul-efek"></p>
 <div class="chips"></div>
 <button type="button" class="wide" data-a="semua">Pakai untuk semua sambungan</button>
@@ -48,9 +49,9 @@ const HTML: &str = r##"
 <label class="centang"><input type="checkbox" class="bingkai"> Bingkai sinema hitam atas-bawah</label>
 </section>
 
-<section data-p="teks" hidden><button type="button" class="wide besar" data-a="t-baru">＋ Tambah teks di posisi sekarang</button><div class="daftar-teks"></div></section>
+<section data-p="teks"><button type="button" class="wide besar" data-a="t-baru">＋ Tambah teks di posisi sekarang</button><div class="daftar-teks"></div></section>
 
-<section data-p="musik" hidden>
+<section data-p="musik">
 <label class="tambah">♪ Pilih musik<input type="file" class="file-musik" accept="audio/*,video/*" hidden></label>
 <p class="nama-musik">Belum ada musik.</p>
 <button type="button" class="wide red" data-a="m-hapus" hidden>Hapus musik</button>
@@ -62,7 +63,7 @@ const HTML: &str = r##"
 <label class="centang"><input type="checkbox" class="ulang" checked> Ulangi musik kalau videonya lebih panjang</label>
 </section>
 
-<section data-p="ekspor" hidden>
+<section data-p="ekspor">
 <label>Kualitas<select class="kualitas"><option value="1280">720p (disarankan)</option><option value="1920">1080p (berat)</option><option value="854">480p (cepat)</option></select></label>
 <button type="button" class="main buat" data-a="buat">⬇ Buat video</button>
 <button type="button" class="wide red henti" data-a="henti" hidden>Batalkan</button>
@@ -153,6 +154,8 @@ impl St {
         if self.klip.is_empty() { return; }
         if self.main { return self.jeda(); }
         self.main = true;
+        self.macet = 0;
+        for k in &self.klip { set(&k.video, "muted", false); }
         set(&q(&self.panel, ".putar"), "textContent", "❚❚");
         let t = if self.t >= self.total() - 0.1 { 0.0 } else { self.t };
         self.cari(t);
@@ -163,6 +166,12 @@ impl St {
         if self.klip.is_empty() { return; }
         self.aktif = self.aktif.min(self.klip.len() - 1);
         if self.main {
+            let v = self.klip[self.aktif].video.clone();
+            if get(&v, "paused").is_truthy() && !get(&v, "ended").is_truthy() {
+                self.macet += 1;
+                if self.macet == 20 { set(&v, "muted", true); status("HP menahan suara: pratinjau diputar tanpa suara."); }
+                if self.macet % 10 == 0 { mainkan(&v); }
+            }
             let k = &self.klip[self.aktif];
             let lokal = angka(&k.video, "currentTime") - k.mulai;
             if lokal >= k.len() - 0.05 || get(&k.video, "ended").is_truthy() {
@@ -206,6 +215,13 @@ impl St {
         // posisi di timeline
         set(&q(&self.panel, ".geser"), "value", self.t);
         set(&q(&self.panel, ".waktu"), "textContent", format!("{} / {}", jam(self.t), jam(total)).as_str());
+        let tl = q(&self.panel, ".timeline");
+        // saat dijeda, jari yang memegang kendali
+        if self.main {
+            let x = (self.t * PPS).round();
+            set(&tl, "scrollLeft", x);
+            set(&get(&tl, "dataset"), "x", angka(&tl, "scrollLeft").to_string().as_str());
+        }
         for (j, b) in semua(&self.panel, ".blok-klip").iter().enumerate() {
             call(&get(b, "classList"), "toggle", &["jalan".into(), (j == i).into()]);
             if j == i { set(&get(&q(b, "i"), "style"), "left", format!("{}%", lokal / k.len().max(0.01) * 100.0).as_str()); }
@@ -226,12 +242,16 @@ impl St {
             }
             let b = el("button", &[("type", "button".into()), ("className", if i == self.pilih { "blok-klip dipilih" } else { "blok-klip" }.into())],
                 &[k.kecil.clone(), el("small", &[("textContent", format!("{} · {:.1}s", i + 1, k.len()).into())], &[]), el("i", &[], &[])]);
-            set(&get(&b, "style"), "width", format!("{}px", (k.len() * 22.0).clamp(84.0, 260.0)).as_str());
+            set(&get(&b, "style"), "width", format!("{}px", k.len() * PPS).as_str());
             set(&get(&b, "dataset"), "i", i.to_string().as_str());
             set(&get(&b, "dataset"), "a", "pilih");
             isi.push(b);
         }
         call(&q(&self.panel, ".timeline"), "replaceChildren", &isi);
+        let tl = q(&self.panel, ".timeline");
+        let x = (self.t * PPS).round();
+        set(&tl, "scrollLeft", x);
+        set(&get(&tl, "dataset"), "x", angka(&tl, "scrollLeft").to_string().as_str());
         set(&q(&self.panel, ".kosong"), "hidden", n > 0);
         set(&q(&self.panel, ".geser"), "max", self.total());
         for b in semua(&self.panel, "[data-p=klip] button, [data-p=klip] input, [data-a=semua]") { set(&b, "disabled", n == 0); }
@@ -263,9 +283,19 @@ impl St {
     }
 }
 
+/// Geseran jari di garis waktu = maju mundur
+fn geser_jalur(s: &S, tl: &JsValue) {
+    let x = angka(tl, "scrollLeft");
+    if (x - str_(&get(tl, "dataset"), "x").parse().unwrap_or(0.0)).abs() < 1.5 { return; }
+    set(&get(tl, "dataset"), "x", x.to_string().as_str());
+    let Ok(mut st) = s.try_borrow_mut() else { return };
+    if st.main { st.jeda(); }
+    st.cari(x / PPS);
+}
+
 fn buka_tab(panel: &JsValue, tab: &str) {
     for b in semua(panel, "[data-tab]") { call(&get(&b, "classList"), "toggle", &["on".into(), (str_(&get(&b, "dataset"), "tab") == tab).into()]); }
-    for p in semua(panel, "[data-p]") { set(&p, "hidden", str_(&get(&p, "dataset"), "p") != tab); }
+    call(&q(panel, &format!("[data-p={tab}]")), "scrollIntoView", &[obj(&[("behavior", "smooth".into()), ("block", "nearest".into())])]);
 }
 
 /// Pindah posisi video lalu tunggu gambarnya siap
@@ -521,7 +551,7 @@ fn ubah(s: &S, t: JsValue, selesai: bool) {
 fn buat_editor(m: JsValue) -> S {
     let panel = el("div", &[("className", "studio".into()), ("innerHTML", HTML.into())], &[]);
     let audio = Reflect::construct(global("Audio").unchecked_ref::<Function>(), &Array::new()).unwrap_or(JsValue::UNDEFINED);
-    let s: S = Rc::new(RefCell::new(St { panel: panel.clone(), klip: Vec::new(), nomor: 0, penutup: "tidak".into(), t: 0.0, aktif: 0, pilih: 0, main: false,
+    let s: S = Rc::new(RefCell::new(St { macet: 0, panel: panel.clone(), klip: Vec::new(), nomor: 0, penutup: "tidak".into(), t: 0.0, aktif: 0, pilih: 0, main: false,
         layar: q(&panel, ".layar canvas"), bersih: kanvas(640.0, 360.0), lalu: kanvas(640.0, 360.0), musik: audio }));
     let x = s.clone();
     set(&panel, "onclick", cb(move |e| {
@@ -534,6 +564,9 @@ fn buat_editor(m: JsValue) -> S {
         let x = s.clone();
         set(&panel, acara, cb(move |e| ubah(&x, get(&e, "target"), selesai)));
     }
+    let (x, tl) = (s.clone(), q(&panel, ".timeline"));
+    let t2 = tl.clone();
+    set(&tl, "onscroll", cb(move |_| geser_jalur(&x, &t2)));
     let x = s.clone();
     call(&js_sys::global(), "setInterval", &[cb(move |_| { if let Ok(mut st) = x.try_borrow_mut() { st.denyut(); } }), 33.into()]);
     s.borrow_mut().gambar_ulang();

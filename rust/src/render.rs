@@ -17,7 +17,7 @@ async fn janji(v: JsValue) -> Result<JsValue, JsValue> { JsFuture::from(Promise:
 async fn panggil(o: &JsValue, m: &str, a: &[JsValue]) -> Result<JsValue, JsValue> { janji(call_hasil(o, m, a)?).await }
 fn baru(k: &JsValue, a: &[JsValue]) -> Result<JsValue, JsValue> { Reflect::construct(k.unchecked_ref::<Function>(), &a.iter().collect::<Array>()) }
 fn angka(v: &JsValue) -> f64 { v.as_f64().unwrap_or(0.0) }
-pub fn halus(p: f64) -> f64 { let p = p.clamp(0.0, 1.0); p * p * (3.0 - 2.0 * p) }
+pub fn halus(p: f64) -> f64 { let p = p.clamp(0.0, 1.0); p * p * p * (p * (p * 6.0 - 15.0) + 10.0) }
 fn galat(m: &str) -> JsValue { Error::new(m).into() }
 
 async fn suara(file: &JsValue) -> Option<[Vec<f32>; 2]> {
@@ -99,11 +99,14 @@ pub fn lukis(x: &JsValue, bersih: &JsValue, lalu: &JsValue, w: f64, h: f64, s: &
         a.min(z)
     };
     kotak_hitam(x, 0.0, w, h);
-    let kabur = (1.0 - level("blur")) * w.min(h) * 0.05;
+    let kabur = (1.0 - level("blur")) * w.min(h) * 0.08;
     if kabur > 0.3 {
-        set(x, "filter", format!("blur({kabur:.1}px)").as_str());
-        gambar(x, bersih, -2.0 * kabur, -2.0 * kabur, w + 4.0 * kabur, h + 4.0 * kabur);
-        set(x, "filter", "none");
+        let k = kanvas((w / 4.0).ceil(), (h / 4.0).ceil());
+        let kx = call(&k, "getContext", &["2d".into()]);
+        let r = kabur / 4.0;
+        set(&kx, "filter", format!("blur({r:.2}px)").as_str());
+        gambar(&kx, bersih, -2.0 * r, -2.0 * r, w / 4.0 + 4.0 * r, h / 4.0 + 4.0 * r);
+        gambar(x, &k, 0.0, 0.0, w, h);
     } else {
         gambar(x, bersih, 0.0, 0.0, w, h);
     }
