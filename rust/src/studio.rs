@@ -32,9 +32,9 @@ const HTML: &str = r##"
 <div class="atas"><button type="button" data-a="tutup"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg> Tutup</button><span class="lapor" aria-live="polite"></span></div>
 <div class="layar"><canvas width="640" height="360"></canvas><p class="kosong">Tambahkan video atau foto untuk mulai mengedit</p></div>
 <div class="kendali"><button type="button" data-a="putar" class="putar" aria-label="Putar atau jeda"><svg class="i"><use href="#play"/></svg></button><input type="range" class="geser" min="0" max="0" step="0.05" value="0" aria-label="Posisi video"><span class="waktu">0:00 / 0:00</span><label class="tambah" aria-label="Tambah video atau foto"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg><input type="file" class="file-video" accept="video/*,image/*" multiple hidden></label></div>
-<div class="jalur"><div class="timeline"></div></div>
+<div class="jalur"><div class="timeline"></div><div class="bar-teks"></div></div>
 <div class="urung"><button type="button" data-a="urung"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7L4 12l5 5M4 12h10a6 6 0 0 1 6 6"/></svg> Undo</button><button type="button" data-a="ulang-lagi"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 7l5 5-5 5M20 12H10a6 6 0 0 0-6 6"/></svg> Redo</button></div>
-<div class="bar-lapis"></div><div class="bar-teks"></div>
+<div class="bar-lapis"></div>
 
 <div class="gudang"></div>
 <div class="alat-edit"><button type="button" data-tab="klip" class="on"><svg class="i"><use href="#cut"/></svg><small>Potong</small></button><button type="button" data-tab="zoom"><svg class="i"><use href="#eye"/></svg><small>Zoom</small></button><button type="button" data-tab="transisi"><svg class="i"><use href="#magic"/></svg><small>Transisi</small></button><button type="button" data-tab="teks"><b>T</b><small>Teks</small></button><button type="button" data-tab="musik"><svg class="i"><use href="#play"/></svg><small>Musik</small></button><button type="button" data-tab="ekspor"><svg class="i"><use href="#down"/></svg><small>Simpan</small></button><button type="button" data-tab="ukuran"><svg class="i"><use href="#grid"/></svg><small>Ukuran</small></button></div>
@@ -316,16 +316,27 @@ impl St {
         let bar = q(&self.panel, ".bar-teks");
         let blok = semua(&self.panel, ".blok-teks");
         while semua(&bar, "div").len() < blok.len() { call(&bar, "append", &[el("div", &[], &[el("span", &[], &[])])]); }
+        // posisi mengikuti video: garis tengah = waktu sekarang, 1 detik = PPS piksel
+        let tengah = angka(&call(&bar, "getBoundingClientRect", &[]), "width") / 2.0;
+        let mut ujung: Vec<f64> = Vec::new(); // detik akhir tiap baris
         for (n, d) in semua(&bar, "div").iter().enumerate() {
             set(d, "hidden", n >= blok.len());
             let Some(b) = blok.get(n) else { continue };
             let (a, z) = (num(b, ".mulai"), num(b, ".selesai"));
             let z = if z > a { z.min(total) } else { total };
+            let baris = ujung.iter().position(|u| *u <= a + 0.05).unwrap_or(ujung.len());
+            if baris == ujung.len() { ujung.push(z); } else { ujung[baris] = z; }
+            set(&get(d, "style"), "top", format!("{}px", baris * 30).as_str());
             let sp = q(d, "span");
-            set(&sp, "textContent", format!("{} · {:.1}s", val(b, ".isi"), (z - a).max(0.0)).as_str());
+            let kiri = (a - self.t) * PPS;
+            let lebar = ((z - a) * PPS).max(24.0);
+            set(&sp, "textContent", format!("{} · {a:.1}–{z:.1}s", val(b, ".isi")).as_str());
             set(&get(&sp, "dataset"), "n", n.to_string().as_str());
-            set(&get(&sp, "style"), "cssText", format!("left:{}%;width:{}%", a / total.max(0.1) * 100.0, (z - a).max(0.0) / total.max(0.1) * 100.0).as_str());
+            // tulisan tetap terlihat walau awal bar sudah lewat layar
+            let geser = (-(tengah + kiri)).clamp(0.0, (lebar - 60.0).max(0.0));
+            set(&get(&sp, "style"), "cssText", format!("left:calc(50% + {kiri}px);width:{lebar}px;padding-left:{}px", geser + 8.0).as_str());
         }
+        set(&get(&bar, "style"), "height", format!("{}px", ujung.len() * 30).as_str());
         // posisi di timeline
         set(&q(&self.panel, ".geser"), "value", self.t);
         set(&q(&self.panel, ".waktu"), "textContent", format!("{} / {}", jam(self.t), jam(total)).as_str());
@@ -984,7 +995,8 @@ fn pasang_geser(s: &S, panel: &JsValue) {
         let Ok(st) = x.try_borrow() else { return };
         let (cx, r) = (angka(&e, "clientX"), kotak(&t));
         // 2 = tepi kiri, 3 = tepi kanan, 4 = pindah
-        let mode = if cx > angka(&r, "right") - 20.0 { 3 } else if cx < angka(&r, "left") + 20.0 { 2 } else { 4 };
+        let tepi = (angka(&r, "width") / 3.0).min(20.0);
+        let mode = if cx > angka(&r, "right") - tepi { 3 } else if cx < angka(&r, "left") + tepi { 2 } else { 4 };
         let (a, z) = (num(&b, ".mulai"), num(&b, ".selesai"));
         g.set((n, mode, cx, a, if z > a { z } else { st.total() }));
         drop(st);
@@ -998,7 +1010,7 @@ fn pasang_geser(s: &S, panel: &JsValue) {
         let Some(b) = semua(&p, ".blok-teks").get(n).cloned() else { return };
         let Ok(st) = x.try_borrow() else { return };
         let total = st.total();
-        let d = (angka(&e, "clientX") - x0) / angka(&kotak(&c), "width").max(1.0) * total;
+        let d = (angka(&e, "clientX") - x0) / PPS;
         let (a, z) = match mode {
             2 => ((a + d).clamp(0.0, (z - 0.2).max(0.0)), z),
             3 => (a, (z + d).clamp(a + 0.2, total.max(a + 0.2))),
