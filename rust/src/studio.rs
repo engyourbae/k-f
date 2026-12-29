@@ -859,6 +859,9 @@ fn simpan_draf(s: &S) {
     call(&js_sys::global(), "drafSimpan", &[if st.klip.is_empty() { JsValue::NULL } else { data }]);
 }
 
+/// Draf lama bisa tidak punya semua isian; Array::from(undefined) melempar galat dan mematikan editor
+fn larik_aman(v: &JsValue) -> Array { if Array::is_array(v) { v.clone().unchecked_into() } else { Array::new() } }
+
 async fn pulihkan(s: &S) {
     let janji = call(&js_sys::global(), "drafMuat", &[]);
     let Ok(d) = JsFuture::from(Promise::resolve(&janji)).await else { return };
@@ -869,7 +872,7 @@ async fn pulihkan(s: &S) {
     let mut siap = Vec::new();
     {
         let mut st = s.borrow_mut();
-        for x in Array::from(&get(&d, "klip")).iter() {
+        for x in larik_aman(&get(&d, "klip")).iter() {
             let file = get(&x, "file");
             let alamat = url("createObjectURL", &file).as_string().unwrap_or_default();
             let mut k = klip_baru(&mut st, file, alamat);
@@ -877,21 +880,21 @@ async fn pulihkan(s: &S) {
             k.selesai = angka(&x, "selesai");
             k.efek = str_(&x, "efek");
             let n = |a: &Array, i: u32| a.get(i).as_f64().unwrap_or(0.0);
-            let a = Array::from(&get(&x, "dasar"));
+            let a = larik_aman(&get(&x, "dasar"));
             k.dasar = (n(&a, 0), n(&a, 1), n(&a, 2));
-            k.kunci = Array::from(&get(&x, "kunci")).iter().map(|u| { let a = Array::from(&u); (n(&a, 0), n(&a, 1), n(&a, 2), n(&a, 3)) }).collect();
+            k.kunci = larik_aman(&get(&x, "kunci")).iter().map(|u| { let a = larik_aman(&u); (n(&a, 0), n(&a, 1), n(&a, 2), n(&a, 3)) }).collect();
             siap.push(k.id);
             st.klip.push(k);
         }
-        st.beat = Array::from(&get(&d, "beat")).iter().filter_map(|v| v.as_f64()).collect();
+        st.beat = larik_aman(&get(&d, "beat")).iter().filter_map(|v| v.as_f64()).collect();
         st.kilat = get(&d, "kilat").is_truthy();
         if st.kilat { set(&q(&panel, ".beat [data-v=\"gaya\"]"), "textContent", "Gaya: Kilat"); }
-        for x in Array::from(&get(&d, "lapis")).iter() {
+        for x in larik_aman(&get(&d, "lapis")).iter() {
             if !x.is_object() { continue; }
             let file = get(&x, "file");
             let alamat = url("createObjectURL", &file).as_string().unwrap_or_default();
             let mut k = klip_baru(&mut st, file, alamat);
-            let v = Array::from(&get(&x, "v"));
+            let v = larik_aman(&get(&x, "v"));
             let n = |i: u32| v.get(i).as_f64().unwrap_or(0.0);
             (k.mulai, k.selesai) = (n(0), n(1));
             st.lapis.push(Lapis { k, di: n(2), x: n(3), y: n(4), skala: n(5) });
@@ -899,8 +902,8 @@ async fn pulihkan(s: &S) {
         let musik = get(&d, "musik");
         if musik.is_object() { pasang_musik(&st, musik); }
     }
-    for t in Array::from(&get(&d, "teks")).iter() {
-        let v = Array::from(&t);
+    for t in larik_aman(&get(&d, "teks")).iter() {
+        let v = larik_aman(&t);
         let blok = el("div", &[("className", "blok-teks berhalaman".into()), ("innerHTML", HTML_TEKS.into())], &[]);
         awali(&blok);
         set(&get(&blok, "dataset"), "hal", "1");
@@ -910,7 +913,7 @@ async fn pulihkan(s: &S) {
         if tx.is_string() { isi(&blok, ".tx", &tx); }
         for (i, k) in PILIHAN_TEKS.iter().enumerate() { pilih(&blok, k, &v.get((i + ISIAN_TEKS.len()) as u32).as_string().unwrap_or_default()); }
     }
-    let p = Array::from(&get(&d, "panel"));
+    let p = larik_aman(&get(&d, "panel"));
     for (i, k) in ISIAN_PANEL.iter().enumerate() { isi(&panel, k, &p.get(i as u32)); }
     set(&q(&panel, ".bingkai"), "checked", get(&d, "bingkai"));
     pilih(&panel, ".penutup", &str_(&d, "penutup"));
