@@ -1,5 +1,4 @@
-import init, {draw, ai_upscale as aiUpscale, konstanta_filter, detail_foto as detail, warna_foto as color} from '../wasm/kecilin.js';
-import {refine, openEditor} from './edit.js';
+import init, {draw, ai_upscale as aiUpscale, konstanta_filter, detail_foto as detail, warna_foto as color, hapus_latar, batal_hapus_latar, lepas_mesin, open_editor as openEditor} from '../wasm/kecilin.js';
 import {Input,ALL_FORMATS,BlobSource,Output,Mp4OutputFormat,BufferTarget,Conversion} from '../vendor/mediabunny.min.mjs';
 
 import {catat} from './riwayat.js';
@@ -377,30 +376,7 @@ function drawPhotos(){
 }
 // tombol Hapus semua menghapus elemennya, sinkronkan datanya
 new MutationObserver(() => { if(!$('bglist').children.length) photos = []; }).observe($('bglist'), {childList:true});
-// Perkecil foto dulu supaya memori HP tidak penuh
-async function shrink(file){
-  const pic = await createImageBitmap(file), k = Math.min(1, 1024/Math.max(pic.width, pic.height));
-  const c = document.createElement('canvas'); c.width = Math.round(pic.width*k); c.height = Math.round(pic.height*k);
-  c.getContext('2d').drawImage(pic,0,0,c.width,c.height); pic.close();
-  return new Promise(r => c.toBlob(r,'image/png'));
-}
-let worker, abort;
-function removeBg(file, mode, say){
-  return new Promise((res,rej) => {
-    worker ||= new Worker('js/bg.js', {type:'module'});
-    const fail = msg => { clearTimeout(timer); worker?.terminate(); worker = null; rej(new Error(msg)); };
-    const timer = setTimeout(() => fail('terlalu lama'), 240000);
-    abort = () => fail('dibatalkan');
-    worker.onerror = () => fail('mesin berhenti, kemungkinan memori HP penuh');
-    worker.onmessage = ({data}) => {
-      if(data.text) return say(data.text);
-      if(data.error) return fail(data.error);
-      clearTimeout(timer); res(data.blob);
-    };
-    worker.postMessage({file, mode});
-  });
-}
-$('bgstop').onclick = () => abort?.();
+$('bgstop').onclick = () => batal_hapus_latar();
 // Buang mesin HD lama (±110 MB) dari penyimpanan
 globalThis.caches?.open('transformers-cache').then(async c => { for(const k of await c.keys()) if(k.url.includes('birefnet')) c.delete(k); }).catch(() => {});
 async function cutOut(file){
@@ -408,9 +384,7 @@ async function cutOut(file){
   busy = true; $('bgfile').disabled = $('clear').disabled = true;
   $('bgstop').hidden = false; $('bgstatus').textContent = 'Menyiapkan…';
   try{
-    const raw = await removeBg(await shrink(file), $('engine').value, t => $('bgstatus').textContent = t);
-    $('bgstatus').textContent = 'Menghaluskan tepi…';
-    const blob = await refine(raw, file), id = Date.now();
+    const blob = await hapus_latar(file, $('engine').value, t => $('bgstatus').textContent = t), id = Date.now();
     photos.unshift(new File([blob], file.name.replace(/\.[^.]+$/,'')+'-tanpa-bg.png', {type:'image/png', lastModified:id}));
     put('orig:'+id, file); catat(photos[0], photos[0].name);
     savePhotos(); drawPhotos();
@@ -566,7 +540,7 @@ async function openTab(t){
   localStorage.setItem('tab', t);
   document.querySelector('main').classList.add('loading'); setTimeout(() => document.querySelector('main').classList.remove('loading'), 250);
   [video, $('out')].forEach(v => v.pause());
-  if(t !== 'b' && !busy && worker){ worker.terminate(); worker = null; }
+  if(t !== 'b' && !busy) lepas_mesin();
   if(t !== 'a') tools?.closeTool();
   else if(!tools){ $('toolbox').innerHTML = '<div class="card skel"><i></i><i></i><i></i></div>'; tools = await import('./alat.js').catch(() => null); }
 }
