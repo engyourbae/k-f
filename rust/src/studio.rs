@@ -29,11 +29,11 @@ const JEDA: &str = r#"<span class="jeda-ikon"></span>"#;
 const EFEK: [(&str, &str, &str); 5] = [("tidak", r#"<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16"/></svg>"#, "Langsung"), ("halus", r#"<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/></svg>"#, "Halus"), ("gelap", r#"<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>"#, "Gelap"), ("blur", r#"<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8" stroke-dasharray="2 3"/></svg>"#, "Blur"), ("tirai", r#"<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4zM4 9h16M4 15h16"/></svg>"#, "Tirai")];
 
 const HTML: &str = r##"
-<div class="atas"><button type="button" data-a="tutup"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg> Tutup</button><div class="urung"><button type="button" data-a="urung"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7L4 12l5 5M4 12h10a6 6 0 0 1 6 6"/></svg> Undo</button><button type="button" data-a="ulang-lagi"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 7l5 5-5 5M20 12H10a6 6 0 0 0-6 6"/></svg> Redo</button></div><span class="lapor" aria-live="polite"></span></div>
+<div class="atas"><button type="button" data-a="tutup"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg> Tutup</button><span class="lapor" aria-live="polite"></span></div>
 <div class="layar"><canvas width="640" height="360"></canvas><p class="kosong">Tambahkan video atau foto untuk mulai mengedit</p></div>
 <div class="kendali"><button type="button" data-a="putar" class="putar" aria-label="Putar atau jeda"><svg class="i"><use href="#play"/></svg></button><input type="range" class="geser" min="0" max="0" step="0.05" value="0" aria-label="Posisi video"><span class="waktu">0:00 / 0:00</span><label class="tambah" aria-label="Tambah video atau foto"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg><input type="file" class="file-video" accept="video/*,image/*" multiple hidden></label></div>
 <div class="jalur"><div class="timeline"></div></div>
-<div class="beat"><b>Beat</b><button type="button" data-a="beat" data-v="0.5">0,5 dtk</button><button type="button" data-a="beat" data-v="1">1 dtk</button><button type="button" data-a="beat" data-v="2">2 dtk</button><button type="button" data-a="beat" data-v="titik">+ Titik di sini</button><button type="button" data-a="beat" data-v="gaya">Gaya: Zoom</button><button type="button" data-a="beat" data-v="hapus">Hapus</button><div class="titik-beat"></div></div>
+<div class="urung"><button type="button" data-a="urung"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7L4 12l5 5M4 12h10a6 6 0 0 1 6 6"/></svg> Undo</button><button type="button" data-a="ulang-lagi"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 7l5 5-5 5M20 12H10a6 6 0 0 0-6 6"/></svg> Redo</button></div>
 <div class="bar-lapis"></div><div class="bar-teks"></div>
 
 <div class="gudang"></div>
@@ -48,13 +48,13 @@ const HTML: &str = r##"
 <div class="grid2"><button type="button" data-a="kiri"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg> Maju</button><button type="button" data-a="kanan">Mundur <svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button><button type="button" data-a="ganda">Gandakan</button><button type="button" data-a="hapus" class="red">Hapus klip</button></div>
 </section>
 
-<section data-p="zoom" hidden>
+<section data-p="zoom" class="berhalaman" data-hal="1" hidden><div class="hal-tab"><button type="button" data-a="hal" data-val="1">1</button><button type="button" data-a="hal" data-val="2">2</button></div><div class="hal hal1">
 <label>Zoom <output>1</output>×<input type="range" class="zoom" min="0.5" max="4" step="0.05" value="1"></label>
 <label>Kiri <svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4"/></svg> kanan<input type="range" class="zx" min="0" max="100" value="50"></label>
 <label>Atas <svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v16M8 8l4-4 4 4M8 16l4 4 4-4"/></svg> bawah<input type="range" class="zy" min="0" max="100" value="50"></label>
 <button type="button" class="besar" data-a="titik"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4l8 8-8 8-8-8z"/></svg> Titik kunci</button>
 <button type="button" data-a="titik-hapus">Hapus titik</button><button type="button" data-a="zoom-reset" class="red">Reset</button>
-</section>
+</div><div class="hal hal2"><div class="grup">Template animasi zoom (klip terpilih)<div class="pilihan"><button type="button" data-a="anim" data-val="0.5">Hentak 0,5 dtk</button><button type="button" data-a="anim" data-val="1">Hentak 1 dtk</button><button type="button" data-a="anim" data-val="2">Hentak 2 dtk</button><button type="button" data-a="anim" data-val="masuk">Zoom masuk</button><button type="button" data-a="anim" data-val="keluar">Zoom keluar</button><button type="button" data-a="anim" data-val="ayun">Ayun</button></div></div><button type="button" data-a="titik">Manual: + titik di sini</button><button type="button" data-a="zoom-reset" class="red">Hapus animasi</button></div></section>
 <section data-p="transisi" hidden>
 <p class="judul-efek"></p>
 <div class="chips"></div>
@@ -99,7 +99,7 @@ const HTML_TEKS: &str = r##"
 </div>
 <label>Ukuran<input type="range" class="ukuran" min="3" max="20" value="8"></label>
 <label>Posisi atas-bawah<input type="hidden" class="tx" value="50"><input type="range" class="posisi" min="8" max="92" value="75"></label>
-<button type="button" class="wide red" data-a="t-hapus">Hapus teks</button></div>"##;
+<button type="button" class="wide" data-a="t-potong">Potong teks di garis waktu</button><button type="button" class="wide red" data-a="t-hapus">Hapus teks</button></div>"##;
 
 fn q(o: &JsValue, s: &str) -> JsValue { call(o, "querySelector", &[s.into()]) }
 fn semua(o: &JsValue, s: &str) -> Vec<JsValue> { Array::from(&call(o, "querySelectorAll", &[s.into()])).iter().collect() }
@@ -295,12 +295,6 @@ impl St {
             set(&get(&sp, "style"), "cssText", format!("left:{}%;width:{}%", l.di / total.max(0.1) * 100.0, l.k.len() / total.max(0.1) * 100.0).as_str());
         }
         hentak(&konteks2d(&self.zoom), &self.zoom, angka(&self.zoom, "width"), angka(&self.zoom, "height"), self.t, &self.beat, self.kilat);
-        let titik = q(&self.panel, ".titik-beat");
-        let tanda = format!("{:?}{total:.2}", self.beat);
-        if str_(&get(&titik, "dataset"), "t") != tanda {
-            set(&get(&titik, "dataset"), "t", tanda.as_str());
-            set(&titik, "innerHTML", self.beat.iter().map(|b| format!(r#"<i style="left:{}%"></i>"#, b / total.max(0.1) * 100.0)).collect::<String>().as_str());
-        }
         lukis(&konteks2d(&self.layar), &self.zoom, &self.lalu, angka(&self.layar, "width"), angka(&self.layar, "height"), &Adegan {
             // saat dijeda, klip pertama/terakhir tetap terlihat (tidak hitam)
             masuk: if !self.main && self.t < 0.05 { "tidak" } else { &k.efek }, keluar: &keluar,
@@ -637,6 +631,7 @@ fn aksi(s: &S, m: &JsValue, b: JsValue) {
             awali(&t);
             set(&get(&t, "dataset"), "hal", "1");
             call(&q(&panel, ".daftar-teks"), "prepend", &[t.clone()]);
+            pilih_teks(&panel, &t);
             call(&q(&t, ".isi"), "focus", &[]);
         }
         "t-hapus" | "t-mulai" | "t-selesai" => {
@@ -644,7 +639,7 @@ fn aksi(s: &S, m: &JsValue, b: JsValue) {
             if a == "t-hapus" { call(&t, "remove", &[]); }
             else { set(&q(&t, if a == "t-mulai" { ".mulai" } else { ".selesai" }), "value", format!("{:.1}", st.t).as_str()); }
         }
-        "titik" | "titik-hapus" | "zoom-reset" => {
+        "titik" | "titik-hapus" | "zoom-reset" | "anim" => {
             if st.klip.is_empty() { return; }
             st.jeda();
             let i = st.aktif;
@@ -653,6 +648,19 @@ fn aksi(s: &S, m: &JsValue, b: JsValue) {
             let kini = zoom_di(&k.kunci, k.dasar, waktu);
             match a.as_str() {
                 "titik" => { k.kunci.retain(|u| (u.0 - waktu).abs() > 0.15); k.kunci.push((waktu, kini.0, kini.1, kini.2)); k.kunci.sort_by(|a, b| a.0.total_cmp(&b.0)); }
+                "anim" => {
+                    let (a, z, (dz, x, y)) = (k.mulai, k.selesai, k.dasar);
+                    let v = str_(&data, "val");
+                    k.kunci = match v.as_str() {
+                        "masuk" => vec![(a, dz, x, y), (z, dz * 1.4, x, y)],
+                        "keluar" => vec![(a, dz * 1.4, x, y), (z, dz, x, y)],
+                        "ayun" => (0..).map(|i| (a + i as f64, i)).take_while(|u| u.0 <= z).map(|(t, i)| (t, dz * 1.15, if i % 2 == 0 { x - 0.08 } else { x + 0.08 }, y)).collect(),
+                        _ => {
+                            let j: f64 = v.parse().unwrap_or(1.0);
+                            (0..).map(|i| a + i as f64 * j).take_while(|t| *t < z).flat_map(|t| [(t, dz, x, y), (t + 0.1, dz * 1.25, x, y), (t + j * 0.7, dz, x, y)]).collect()
+                        }
+                    };
+                }
                 "titik-hapus" => k.kunci.retain(|u| (u.0 - waktu).abs() > 0.3),
                 _ => { k.kunci.clear(); k.dasar = (1.0, 0.5, 0.5); for (s, v) in [(".zoom", 1.0), (".zx", 50.0), (".zy", 50.0)] { set(&q(&panel, s), "value", v); } }
             }
@@ -754,6 +762,7 @@ fn buat_editor(m: JsValue) -> S {
             if str_(&get(&t, "dataset"), "geser") == "1" { set(&get(&t, "dataset"), "geser", ""); return; } return x.borrow_mut().putar(); }
         let b = call(&t, "closest", &["button".into()]);
         if !b.is_object() { return; }
+        if str_(&get(&b, "dataset"), "a") == "t-potong" { return potong_teks(&x, &call(&b, "closest", &[".blok-teks".into()])); }
         match str_(&get(&b, "dataset"), "a").as_str() { "urung" => return jelajah(&x, false), "ulang-lagi" => return jelajah(&x, true), _ => {} }
         if str_(&get(&b, "dataset"), "a") == "beat" {
             let mut st = x.borrow_mut();
@@ -891,9 +900,6 @@ async fn pulihkan(s: &S) {
             siap.push(k.id);
             st.klip.push(k);
         }
-        st.beat = larik_aman(&get(&d, "beat")).iter().filter_map(|v| v.as_f64()).collect();
-        st.kilat = get(&d, "kilat").is_truthy();
-        if st.kilat { set(&q(&panel, ".beat [data-v=\"gaya\"]"), "textContent", "Gaya: Kilat"); }
         for x in larik_aman(&get(&d, "lapis")).iter() {
             if !x.is_object() { continue; }
             let file = get(&x, "file");
@@ -926,6 +932,7 @@ fn pasang_geser(s: &S, panel: &JsValue) {
     let bar = q(panel, ".bar-teks");
     for c in [&layar, &bar] { set(&get(c, "style"), "touchAction", "none"); }
     let (x, p, c, g) = (s.clone(), panel.clone(), layar.clone(), pegang.clone());
+    let p2 = panel.clone();
     set(&layar, "onpointerdown", cb(move |e| {
         let Ok(st) = x.try_borrow() else { return };
         let r = kotak(&c);
@@ -943,7 +950,11 @@ fn pasang_geser(s: &S, panel: &JsValue) {
             let cocok = st.lapis.iter().rposition(|l| st.t >= l.di && st.t < l.di + l.k.len() && (px - l.x).abs() < l.skala / 2.0 && (py - l.y).abs() < l.skala / 2.0);
             if let Some(n) = cocok { g.set((n, 5, 0.0, 0.0, 0.0)); call(&c, "setPointerCapture", &[get(&e, "pointerId")]); }
         }
-        if let Some(n) = kena { g.set((n, 1, 0.0, 0.0, 0.0)); call(&c, "setPointerCapture", &[get(&e, "pointerId")]); }
+        if let Some(n) = kena {
+            g.set((n, 1, 0.0, 0.0, 0.0)); call(&c, "setPointerCapture", &[get(&e, "pointerId")]);
+            drop(st);
+            buka_teks(&p2, n);
+        }
     }));
     let (p, c, g, x) = (panel.clone(), layar.clone(), pegang.clone(), s.clone());
     set(&layar, "onpointermove", cb(move |e| {
@@ -976,6 +987,8 @@ fn pasang_geser(s: &S, panel: &JsValue) {
         let mode = if cx > angka(&r, "right") - 20.0 { 3 } else if cx < angka(&r, "left") + 20.0 { 2 } else { 4 };
         let (a, z) = (num(&b, ".mulai"), num(&b, ".selesai"));
         g.set((n, mode, cx, a, if z > a { z } else { st.total() }));
+        drop(st);
+        buka_teks(&p, n);
         call(&c, "setPointerCapture", &[get(&e, "pointerId")]);
     }));
     let (p, c, g, x) = (panel.clone(), bar.clone(), pegang.clone(), s.clone());
@@ -1057,7 +1070,10 @@ fn pasang_lapis(s: &S, panel: &JsValue) {
 }
 
 fn pasang_teks(panel: &JsValue, teks: &Array) {
-    let pilih = |akar: &JsValue, kelas: &str, v: &str| { call(&q(akar, &format!("{kelas} [data-val=\"{v}\"]")), "click", &[]); };
+    // jangan .click(): fungsi ini dipanggil dari dalam penangan klik itu sendiri
+    let pilih = |akar: &JsValue, kelas: &str, v: &str| {
+        for o in semua(akar, &format!("{kelas} [data-val]")) { call(&get(&o, "classList"), "toggle", &["on".into(), (str_(&get(&o, "dataset"), "val") == v).into()]); }
+    };
     let isi = |akar: &JsValue, kelas: &str, v: &JsValue| { set(&q(akar, kelas), "value", v.clone()); };
     for t in teks.iter() {
         let v = larik_aman(&t);
@@ -1121,5 +1137,32 @@ fn jelajah(s: &S, maju: bool) {
     drop(st);
     for k in [".daftar-teks", ".bar-lapis"] { call(&q(&panel, k), "replaceChildren", &[]); }
     pasang_teks(&panel, &x.teks);
+    s.borrow_mut().gambar_ulang();
+}
+
+/// Hanya blok teks terpilih yang tampil di menu Teks
+fn pilih_teks(panel: &JsValue, blok: &JsValue) {
+    for b in semua(panel, ".blok-teks") { call(&get(&b, "classList"), "toggle", &["dipilih".into(), (b == *blok).into()]); }
+}
+fn buka_teks(panel: &JsValue, n: usize) {
+    let Some(b) = semua(panel, ".blok-teks").get(n).cloned() else { return };
+    pilih_teks(panel, &b);
+    call(&q(panel, ".alat-edit [data-tab=teks]"), "click", &[]);
+}
+/// Belah teks di posisi garis waktu; tiap potongan bisa diedit sendiri
+fn potong_teks(s: &S, blok: &JsValue) {
+    let (panel, t, total) = { let st = s.borrow(); (st.panel.clone(), st.t, st.total()) };
+    let (a, z) = (num(blok, ".mulai"), num(blok, ".selesai"));
+    let z = if z > a { z } else { total };
+    if t < a + 0.2 || t > z - 0.2 { return status("Geser garis waktu ke dalam durasi teks, lalu potong."); }
+    let mut v: Vec<String> = ISIAN_TEKS.iter().chain(&PILIHAN_TEKS).chain(&[".tx"]).map(|k| val(blok, k)).collect();
+    for (i, k) in ISIAN_TEKS.iter().enumerate() {
+        if *k == ".mulai" { v[i] = format!("{t:.1}"); }
+        if *k == ".selesai" { v[i] = format!("{z:.1}"); }
+    }
+    set(&q(blok, ".selesai"), "value", format!("{t:.1}").as_str());
+    let baris: Array = v.iter().map(|x| JsValue::from(x.as_str())).collect();
+    pasang_teks(&panel, &Array::of1(&baris));
+    if let Some(baru) = semua(&panel, ".blok-teks").last() { pilih_teks(&panel, baru); }
     s.borrow_mut().gambar_ulang();
 }
