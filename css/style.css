@@ -175,3 +175,12 @@ body:has(.studio) .hero{display:none}
 .studio .timeline .sambung{width:38px;min-height:44px;margin:0 -19px;z-index:2}.studio .timeline .sambung.on{background:var(--yellow)}
 .studio .timeline u{position:absolute;top:4px;width:10px;height:10px;margin-left:-5px;background:var(--yellow);border:1px solid #222;transform:rotate(45deg)}
 .studio section[data-p=zoom]>label{grid-column:1/-1}
+
+.studio .bar-teks div{position:relative;height:28px;margin-top:4px}
+.studio .bar-teks span{position:absolute;top:0;bottom:0;box-sizing:border-box;min-width:40px;padding:0 14px;overflow:hidden;white-space:nowrap;font-size:12px;line-height:28px;border-radius:8px;background:#5b4bd6;color:#fff;box-shadow:inset 6px 0 #fff8,inset -6px 0 #fff8;user-select:none;cursor:grab}
+.studio svg{vertical-align:middle}
+.studio .timeline .blok-klip{touch-action:pan-x}
+.studio .bar-lapis div{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:4px}
+.studio .bar-lapis p{position:relative;flex:0 0 100%;height:28px;margin:0;touch-action:none}
+.studio .bar-lapis span{position:absolute;top:0;bottom:0;min-width:40px;overflow:hidden;white-space:nowrap;padding:0 8px;font-size:12px;line-height:28px;border-radius:8px;background:#0a8f6a;color:#fff;cursor:grab;user-select:none}
+.studio .bar-lapis input{flex:1}
