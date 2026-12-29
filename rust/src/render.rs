@@ -112,7 +112,8 @@ pub fn lukis(x: &JsValue, bersih: &JsValue, lalu: &JsValue, w: f64, h: f64, s: &
     }
     if s.masuk == "halus" && s.ada_lalu && pm < 1.0 {
         set(x, "globalAlpha", 1.0 - pm);
-        gambar(x, lalu, 0.0, 0.0, w, h);
+        let z = 0.06 * pm;
+        gambar(x, lalu, -w * z / 2.0, -h * z / 2.0, w * (1.0 + z), h * (1.0 + z));
         set(x, "globalAlpha", 1.0);
     }
     let gelap = 1.0 - level("gelap");

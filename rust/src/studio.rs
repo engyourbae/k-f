@@ -12,7 +12,7 @@ use wasm_bindgen_futures::{spawn_local, JsFuture};
 struct Klip { id: u32, file: JsValue, url: String, video: JsValue, dur: f64, mulai: f64, selesai: f64, efek: String, kecil: JsValue, ekor: JsValue }
 impl Klip { fn len(&self) -> f64 { (self.selesai - self.mulai).max(0.0) } }
 
-struct St { macet: u32, panel: JsValue, klip: Vec<Klip>, nomor: u32, penutup: String, t: f64, aktif: usize, pilih: usize, main: bool, layar: JsValue, bersih: JsValue, lalu: JsValue, musik: JsValue }
+struct St { jam: f64, dt: f64, macet: u32, panel: JsValue, klip: Vec<Klip>, nomor: u32, penutup: String, t: f64, aktif: usize, pilih: usize, main: bool, layar: JsValue, bersih: JsValue, lalu: JsValue, musik: JsValue }
 type S = Rc<RefCell<St>>;
 
 thread_local! {
@@ -27,42 +27,42 @@ const EFEK: [(&str, &str, &str); 5] = [("tidak", "│", "Langsung"), ("halus", "
 const HTML: &str = r##"
 <div class="atas"><button type="button" data-a="tutup">‹ Tutup</button><span class="lapor" aria-live="polite"></span></div>
 <div class="layar"><canvas width="640" height="360"></canvas><p class="kosong">Tambahkan video atau foto untuk mulai mengedit</p></div>
-<div class="kendali"><button type="button" data-a="putar" class="putar" aria-label="Putar atau jeda">▶</button><input type="range" class="geser" min="0" max="0" step="0.05" value="0" aria-label="Posisi video"><span class="waktu">0:00 / 0:00</span></div>
+<div class="kendali"><button type="button" data-a="putar" class="putar" aria-label="Putar atau jeda">▶</button><input type="range" class="geser" min="0" max="0" step="0.05" value="0" aria-label="Posisi video"><span class="waktu">0:00 / 0:00</span><label class="tambah" aria-label="Tambah video atau foto">＋<input type="file" class="file-video" accept="video/*,image/*" multiple hidden></label></div>
 <div class="jalur"><div class="timeline"></div></div>
-<label class="tambah">＋ Video / foto<input type="file" class="file-video" accept="video/*,image/*" multiple hidden></label>
+
 <div class="gudang"></div>
 <div class="alat-edit"><button type="button" data-tab="klip" class="on"><svg class="i"><use href="#cut"/></svg><small>Potong</small></button><button type="button" data-tab="transisi"><svg class="i"><use href="#magic"/></svg><small>Transisi</small></button><button type="button" data-tab="teks"><b>T</b><small>Teks</small></button><button type="button" data-tab="musik"><svg class="i"><use href="#play"/></svg><small>Musik</small></button><button type="button" data-tab="ekspor"><svg class="i"><use href="#down"/></svg><small>Simpan</small></button><button type="button" data-tab="ukuran"><svg class="i"><use href="#grid"/></svg><small>Ukuran</small></button></div>
 <section data-p="ukuran" hidden><div class="pilihan rasio"><button type="button" data-a="opsi" data-val="0" class="on">Asli</button><button type="button" data-a="opsi" data-val="0.5625">Reels 9:16</button><button type="button" data-a="opsi" data-val="0.75">Potret 3:4</button><button type="button" data-a="opsi" data-val="0.8">Feed 4:5</button><button type="button" data-a="opsi" data-val="1">Kotak 1:1</button><button type="button" data-a="opsi" data-val="1.7778">Lanskap 16:9</button></div></section>
 
 <section data-p="klip">
 <p class="judul-klip">Ketuk klip di timeline untuk memilihnya.</p>
-<button type="button" class="wide besar" data-a="belah">Potong di posisi sekarang</button>
-<label>Buang bagian depan: mulai di <output class="o-awal">0.0</output> detik<input type="range" class="awal" min="0" step="0.1" value="0"></label>
-<label>Buang bagian belakang: berhenti di <output class="o-akhir">0.0</output> detik<input type="range" class="akhir" min="0" step="0.1" value="0"></label>
-<div class="grid2"><button type="button" data-a="kiri">← Pindah ke depan</button><button type="button" data-a="kanan">Pindah ke belakang →</button><button type="button" data-a="ganda">Gandakan</button><button type="button" data-a="hapus" class="red">Hapus klip</button></div>
+<button type="button" class="wide besar" data-a="belah">Potong di sini</button>
+<label>Awal <output class="o-awal">0.0</output> detik<input type="range" class="awal" min="0" step="0.1" value="0"></label>
+<label>Akhir <output class="o-akhir">0.0</output> detik<input type="range" class="akhir" min="0" step="0.1" value="0"></label>
+<div class="grid2"><button type="button" data-a="kiri">← Maju</button><button type="button" data-a="kanan">Mundur →</button><button type="button" data-a="ganda">Gandakan</button><button type="button" data-a="hapus" class="red">Hapus klip</button></div>
 </section>
 
 <section data-p="transisi" hidden>
 <p class="judul-efek"></p>
 <div class="chips"></div>
-<button type="button" class="wide" data-a="semua">Pakai untuk semua sambungan</button>
-<div class="grup">Penutup video<div class="pilihan penutup"><button type="button" data-a="opsi" data-val="tidak" class="on">Langsung</button><button type="button" data-a="opsi" data-val="gelap">Gelap</button><button type="button" data-a="opsi" data-val="blur">Blur</button><button type="button" data-a="opsi" data-val="tirai">Tirai</button></div></div>
-<label>Lama transisi: <output>0.8</output> detik<input type="range" class="durasi" min="0.2" max="2" step="0.1" value="0.8"></label>
-<label class="centang"><input type="checkbox" class="bingkai"> Bingkai sinema hitam atas-bawah</label>
+<button type="button" class="wide" data-a="semua">Terapkan ke semua</button>
+<div class="grup">Penutup<div class="pilihan penutup"><button type="button" data-a="opsi" data-val="tidak" class="on">Langsung</button><button type="button" data-a="opsi" data-val="gelap">Gelap</button><button type="button" data-a="opsi" data-val="blur">Blur</button><button type="button" data-a="opsi" data-val="tirai">Tirai</button></div></div>
+<label>Durasi <output>0.8</output> detik<input type="range" class="durasi" min="0.2" max="2" step="0.1" value="0.8"></label>
+<label class="centang"><input type="checkbox" class="bingkai"> Bingkai sinema</label>
 </section>
 
-<section data-p="teks" hidden><button type="button" class="wide besar" data-a="t-baru">＋ Tambah teks di posisi sekarang</button><div class="daftar-teks"></div></section>
+<section data-p="teks" hidden><button type="button" class="wide besar" data-a="t-baru">＋ Teks</button><div class="daftar-teks"></div></section>
 
-<section data-p="musik" hidden>
+<section data-p="musik" class="berhalaman" data-hal="1" hidden><div class="hal-tab"><button type="button" data-a="hal" data-val="1">1</button><button type="button" data-a="hal" data-val="2">2</button></div><div class="hal hal1">
 <label class="tambah">Pilih musik<input type="file" class="file-musik" accept="audio/*,video/*" hidden></label>
 <p class="nama-musik">Belum ada musik.</p>
 <button type="button" class="wide red" data-a="m-hapus" hidden>Hapus musik</button>
-<label>Volume musik: <output>60</output>%<input type="range" class="vol-musik" min="0" max="100" value="60"></label>
-<label>Volume suara video: <output>100</output>%<input type="range" class="vol-video" min="0" max="100" value="100"></label>
-<label>Musik mulai setelah: <output>0</output> detik<input type="range" class="jeda" min="0" max="15" step="0.5" value="0"></label>
-<label>Masuk perlahan: <output>2</output> detik<input type="range" class="fade-masuk" min="0" max="10" step="0.5" value="2"></label>
-<label>Keluar perlahan di akhir: <output>3</output> detik<input type="range" class="fade-keluar" min="0" max="10" step="0.5" value="3"></label>
-<label class="centang"><input type="checkbox" class="ulang" checked> Ulangi musik kalau videonya lebih panjang</label>
+<label>Musik <output>60</output>%<input type="range" class="vol-musik" min="0" max="100" value="60"></label>
+<label>Suara video <output>100</output>%<input type="range" class="vol-video" min="0" max="100" value="100"></label>
+</div><div class="hal hal2"><label>Mulai <output>0</output> detik<input type="range" class="jeda" min="0" max="15" step="0.5" value="0"></label>
+<label>Fade masuk <output>2</output> detik<input type="range" class="fade-masuk" min="0" max="10" step="0.5" value="2"></label>
+<label>Fade keluar <output>3</output> detik<input type="range" class="fade-keluar" min="0" max="10" step="0.5" value="3"></label>
+<label class="centang"><input type="checkbox" class="ulang" checked> Ulangi</label></div>
 </section>
 
 <section data-p="ekspor" hidden>
@@ -72,10 +72,10 @@ const HTML: &str = r##"
 </section>"##;
 
 const HTML_TEKS: &str = r##"
-<label>Tulisan<textarea class="isi" rows="2" placeholder="Tulis di sini"></textarea></label>
+<div class="hal-tab"><button type="button" data-a="hal" data-val="1">1</button><button type="button" data-a="hal" data-val="2">2</button></div><div class="hal hal1"><label><textarea class="isi" rows="2" placeholder="Tulis di sini"></textarea></label>
 <div class="grid2">
 <div class="grup">Gaya<div class="pilihan gaya"><button type="button" data-a="opsi" data-val="biasa" class="on">Biasa</button><button type="button" data-a="opsi" data-val="tebal">Tebal</button><button type="button" data-a="opsi" data-val="kecil">Kecil</button><button type="button" data-a="opsi" data-val="3d">3D</button><button type="button" data-a="opsi" data-val="neon">Neon</button><button type="button" data-a="opsi" data-val="garis">Garis</button><button type="button" data-a="opsi" data-val="kotak">Kotak</button></div></div>
-<div class="grup">Huruf<div class="pilihan font"><button type="button" data-a="opsi" data-val="Jakarta, sans-serif" class="on">Jakarta</button><button type="button" data-a="opsi" data-val="Pensil, cursive">Pensil</button><button type="button" data-a="opsi" data-val="serif">Serif</button><button type="button" data-a="opsi" data-val="monospace">Ketik</button><button type="button" data-a="opsi" data-val="Impact, sans-serif-condensed, sans-serif">Poster</button><button type="button" data-a="opsi" data-val="cursive">Sambung</button></div></div>
+</div><div class="hal hal2"><div class="grup">Huruf<div class="pilihan font"><button type="button" data-a="opsi" data-val="Jakarta, sans-serif" class="on">Jakarta</button><button type="button" data-a="opsi" data-val="Pensil, cursive">Pensil</button><button type="button" data-a="opsi" data-val="serif">Serif</button><button type="button" data-a="opsi" data-val="monospace">Ketik</button><button type="button" data-a="opsi" data-val="Impact, sans-serif-condensed, sans-serif">Poster</button><button type="button" data-a="opsi" data-val="cursive">Sambung</button></div></div>
 <div class="grup">Animasi<div class="pilihan animasi"><button type="button" data-a="opsi" data-val="pudar" class="on">Pudar</button><button type="button" data-a="opsi" data-val="naik">Naik</button><button type="button" data-a="opsi" data-val="zoom">Zoom</button><button type="button" data-a="opsi" data-val="tidak">Diam</button></div></div>
 <div class="grup">Warna<div class="pilihan warna"><button type="button" data-a="opsi" data-val="#ffffff" style="background:#ffffff" aria-label="#ffffff" class="on"></button><button type="button" data-a="opsi" data-val="#000000" style="background:#000000" aria-label="#000000"></button><button type="button" data-a="opsi" data-val="#ffd21f" style="background:#ffd21f" aria-label="#ffd21f"></button><button type="button" data-a="opsi" data-val="#ff4d4d" style="background:#ff4d4d" aria-label="#ff4d4d"></button><button type="button" data-a="opsi" data-val="#3ddc84" style="background:#3ddc84" aria-label="#3ddc84"></button><button type="button" data-a="opsi" data-val="#3da9ff" style="background:#3da9ff" aria-label="#3da9ff"></button><button type="button" data-a="opsi" data-val="#ff6fd8" style="background:#ff6fd8" aria-label="#ff6fd8"></button></div></div>
 <label>Muncul (detik)<input type="number" class="mulai" min="0" step="0.5" value="0"></label>
@@ -84,7 +84,7 @@ const HTML_TEKS: &str = r##"
 </div>
 <label>Ukuran<input type="range" class="ukuran" min="3" max="20" value="8"></label>
 <label>Posisi atas-bawah<input type="range" class="posisi" min="8" max="92" value="75"></label>
-<button type="button" class="wide red" data-a="t-hapus">Hapus teks ini</button>"##;
+<button type="button" class="wide red" data-a="t-hapus">Hapus teks</button></div>"##;
 
 fn q(o: &JsValue, s: &str) -> JsValue { call(o, "querySelector", &[s.into()]) }
 fn semua(o: &JsValue, s: &str) -> Vec<JsValue> { Array::from(&call(o, "querySelectorAll", &[s.into()])).iter().collect() }
@@ -181,11 +181,14 @@ impl St {
     fn denyut(&mut self) {
         if !get(&self.panel, "isConnected").is_truthy() { if self.main { self.jeda(); } return; }
         if self.klip.is_empty() { return; }
+        let kini = call(&global("performance"), "now", &[]).as_f64().unwrap_or(0.0);
+        self.dt = ((kini - self.jam) / 1000.0).clamp(0.0, 0.05);
+        self.jam = kini;
         self.aktif = self.aktif.min(self.klip.len() - 1);
         if self.main {
             let v = self.klip[self.aktif].video.clone();
             if foto(&self.klip[self.aktif].file) {
-                self.t += 0.033;
+                self.t += self.dt;
                 if self.t >= self.awal(self.aktif) + self.klip[self.aktif].len() {
                     if self.aktif + 1 < self.klip.len() { let t = self.awal(self.aktif + 1); self.cari(t); } else { self.t = self.total(); self.jeda(); }
                 }
@@ -208,7 +211,13 @@ impl St {
                     self.t = self.awal(self.aktif);
                 } else { self.t = self.total(); self.jeda(); }
             } else {
-                self.t = self.awal(self.aktif) + lokal.max(0.0);
+                let asli = self.awal(self.aktif) + lokal.max(0.0);
+                let halus = self.t + if get(&v, "paused").is_truthy() { 0.0 } else { self.dt };
+                self.t = if (halus - asli).abs() < 0.12 { halus + (asli - halus) * 0.1 } else { asli };
+                if let Some(n) = self.klip.get(self.aktif + 1) {
+                    let lain = n.video != v && !foto(&n.file) && !get(&n.video, "seeking").is_truthy();
+                    if lain && (angka(&n.video, "currentTime") - n.mulai).abs() > 0.05 { set(&n.video, "currentTime", n.mulai); }
+                }
             }
             }
         }
@@ -440,6 +449,7 @@ fn aksi(s: &S, m: &JsValue, b: JsValue) {
     let mut siap = Vec::new();
     match a.as_str() {
         "putar" => return st.putar(),
+        "hal" => { set(&get(&call(&b, "closest", &[".berhalaman".into()]), "dataset"), "hal", str_(&data, "val").as_str()); return; }
         "tutup" => { st.jeda(); drop(st); call(&q(&global("document"), "#toolbox button"), "click", &[]); return; }
         "opsi" => {
             let g = call(&b, "closest", &[".pilihan".into()]);
@@ -519,9 +529,10 @@ fn aksi(s: &S, m: &JsValue, b: JsValue) {
             } else { let t = st.awal(p.min(st.klip.len() - 1)); st.cari(t); }
         }
         "t-baru" => {
-            let t = el("div", &[("className", "blok-teks".into()), ("innerHTML", HTML_TEKS.into())], &[]);
+            let t = el("div", &[("className", "blok-teks berhalaman".into()), ("innerHTML", HTML_TEKS.into())], &[]);
             set(&q(&t, ".mulai"), "value", format!("{:.1}", (st.t - 0.7).max(0.0)).as_str());
             awali(&t);
+            set(&get(&t, "dataset"), "hal", "1");
             call(&q(&panel, ".daftar-teks"), "prepend", &[t.clone()]);
             call(&q(&t, ".isi"), "focus", &[]);
         }
@@ -600,7 +611,7 @@ fn ubah(s: &S, t: JsValue, selesai: bool) {
 fn buat_editor(m: JsValue) -> S {
     let panel = el("div", &[("className", "studio".into()), ("innerHTML", HTML.into())], &[]);
     let audio = Reflect::construct(global("Audio").unchecked_ref::<Function>(), &Array::new()).unwrap_or(JsValue::UNDEFINED);
-    let s: S = Rc::new(RefCell::new(St { macet: 0, panel: panel.clone(), klip: Vec::new(), nomor: 0, penutup: "tidak".into(), t: 0.0, aktif: 0, pilih: 0, main: false,
+    let s: S = Rc::new(RefCell::new(St { jam: 0.0, dt: 0.0, macet: 0, panel: panel.clone(), klip: Vec::new(), nomor: 0, penutup: "tidak".into(), t: 0.0, aktif: 0, pilih: 0, main: false,
         layar: q(&panel, ".layar canvas"), bersih: kanvas(640.0, 360.0), lalu: kanvas(640.0, 360.0), musik: audio }));
     let x = s.clone();
     set(&panel, "onclick", cb(move |e| {
@@ -617,7 +628,14 @@ fn buat_editor(m: JsValue) -> S {
     let t2 = tl.clone();
     set(&tl, "onscroll", cb(move |_| geser_jalur(&x, &t2)));
     let x = s.clone();
-    call(&js_sys::global(), "setInterval", &[cb(move |_| { if let Ok(mut st) = x.try_borrow_mut() { st.denyut(); } }), 33.into()]);
+    let ulang = Rc::new(RefCell::new(JsValue::UNDEFINED));
+    let u = ulang.clone();
+    let f = cb(move |_| {
+        if let Ok(mut st) = x.try_borrow_mut() { st.denyut(); }
+        call(&js_sys::global(), "requestAnimationFrame", &[u.borrow().clone()]);
+    });
+    *ulang.borrow_mut() = f.clone();
+    call(&js_sys::global(), "requestAnimationFrame", &[f]);
     awali(&panel);
     s.borrow_mut().gambar_ulang();
     let fonts = get(&global("document"), "fonts");
