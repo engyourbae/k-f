@@ -10,6 +10,8 @@ const $ = id => document.getElementById(id);
 const video = $('video');
 // Penyimpanan: data tetap ada setelah halaman di-refresh
 const db = new Promise((res,rej) => { const r = indexedDB.open('kecilin',1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+globalThis.drafSimpan = d => store('readwrite', s => d ? s.put(d,'draf-video') : s.delete('draf-video')).catch(e => console.warn('draf', e));
+globalThis.drafMuat = () => store('readonly', s => s.get('draf-video')).catch(() => null);
 async function store(mode, fn){
   const d = await db;
   return new Promise((res,rej) => { const t = d.transaction('kv',mode), q = fn(t.objectStore('kv')); t.oncomplete = () => res(q.result); t.onerror = t.onabort = () => rej(t.error); });
@@ -308,7 +310,7 @@ $('clear').onclick = async () => {
   $('work').hidden = true; $('result').hidden = true;
   $('info').textContent = 'atau seret ke sini';
   preset = 1; $('mute').checked = false;
-  { Object.keys(localStorage).filter(k => k === 'tool' || k.startsWith('text:')).forEach(k => localStorage.removeItem(k)); clearTimeout(keepTimer); keepTimer = hdId = null; hdItems = []; hdBase = hdOrig = null; $('hdlist').replaceChildren(); $('hdview').hidden = $('mix').hidden = true; $('hdstatus').textContent = ''; photos = []; drawPhotos(); $('bgstatus').textContent = ''; await store('readwrite', s => s.clear()).catch(() => {}); }
+  { Object.keys(localStorage).filter(k => k === 'tool' || k.startsWith('text:')).forEach(k => localStorage.removeItem(k)); clearTimeout(keepTimer); keepTimer = hdId = null; hdItems = []; hdBase = hdOrig = null; $('hdlist').replaceChildren(); $('hdview').hidden = $('mix').hidden = true; $('hdstatus').textContent = ''; photos = []; drawPhotos(); $('bgstatus').textContent = ''; await store('readwrite', s => { const q = s.getAllKeys(); q.onsuccess = () => q.result.filter(k => k !== 'draf-video').forEach(k => s.delete(k)); return q; }).catch(() => {}); }
 };
 $('file').multiple = true;
 $('file').onchange = e => { const list = [...e.target.files]; e.target.value = ''; if(list.length && !job){ addVideos(list); load(list[0]); } };
