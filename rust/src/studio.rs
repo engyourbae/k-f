@@ -238,7 +238,9 @@ impl St {
                 if self.aktif + 1 < self.klip.len() {
                     self.aktif += 1;
                     let n = &self.klip[self.aktif];
-                    set(&n.video, "currentTime", n.mulai);
+                    // lompat hanya bila perlu; seek membuat patah
+                    if (angka(&n.video, "currentTime") - n.mulai).abs() > 0.3 { set(&n.video, "currentTime", n.mulai); }
+                    set(&n.video, "muted", false);
                     mainkan(&n.video);
                     self.isi_lalu(self.aktif);
                     self.t = self.awal(self.aktif);
@@ -254,7 +256,10 @@ impl St {
                 }
                 if let Some(n) = self.klip.get(self.aktif + 1) {
                     let lain = n.video != v && !foto(&n.file) && !get(&n.video, "seeking").is_truthy();
-                    if lain && (angka(&n.video, "currentTime") - n.mulai).abs() > 0.05 { set(&n.video, "currentTime", n.mulai); }
+                    let diam = get(&n.video, "paused").is_truthy();
+                    if lain && diam && (angka(&n.video, "currentTime") - n.mulai).abs() > 0.05 { set(&n.video, "currentTime", n.mulai); }
+                    // panaskan klip berikutnya sesaat sebelum pindah
+                    if lain && diam && awal + k.len() - self.t < 0.2 { set(&n.video, "muted", true); mainkan(&n.video); }
                 }
             }
             }

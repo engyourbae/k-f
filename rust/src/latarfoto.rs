@@ -10,10 +10,10 @@ const HTML: &str = r##"<div class="atas"><b>Latar Foto</b><span class="lapor" ar
 <select class="fmt"><option value="png">PNG</option><option value="jpg">JPG</option><option value="webp">WEBP</option><option value="svg">SVG</option><option value="pdf">PDF</option><option value="zip">ZIP (semua)</option></select><button type="button" class="cc-ekspor" data-l="simpan">Ekspor</button></div>
 <div class="lf-layar"><p>Pilih foto, SVG, atau PDF</p></div><div class="lf-daftar"></div>
 <div class="lf-warna"><input type="color" class="warna" value="#d81f26" aria-label="Warna bebas"></div>
-<div class="alat-edit"><label class="lf-tombol"><b>＋</b><small>Foto/PDF</small><input type="file" class="f" accept="image/*,.svg,.pdf" multiple hidden></label>
-<button type="button" data-l="hapus"><b>✂</b><small>Hapus BG</small></button>
-<button type="button" data-l="bening"><b>▦</b><small>Transparan</small></button>
-<label class="lf-tombol"><b>≡</b><small>Warna CSV</small><input type="file" class="csv" accept=".csv,.txt" hidden></label>
+<div class="alat-edit"><label class="lf-tombol"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg><small>Foto/PDF</small><input type="file" class="f" accept="image/*,.svg,.pdf" multiple hidden></label>
+<button type="button" data-l="hapus"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg><small>Hapus BG</small></button>
+<button type="button" data-l="bening"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v16H4zM4 12h16M12 4v16"/></svg><small>Transparan</small></button>
+<label class="lf-tombol"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h10"/></svg><small>Warna CSV</small><input type="file" class="csv" accept=".csv,.txt" hidden></label>
 <label class="lf-tombol"><select class="rasio"><option value="0">Asli</option><option value="2x3">2×3</option><option value="3x4">3×4</option><option value="4x6">4×6</option></select><small>Pas foto</small></label>
 <label class="lf-tombol"><input type="checkbox" class="lembar"><small>Lembar 4R</small></label></div>"##;
 
