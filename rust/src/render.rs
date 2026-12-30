@@ -10,7 +10,7 @@ const RATE: f64 = 44100.0;
 
 /// Titik kunci zoom: (detik di file asal, besar, posisi x, posisi y)
 pub type Kunci = (f64, f64, f64, f64);
-pub struct Bagian { pub kunci: Vec<Kunci>, pub dasar: (f64, f64, f64), pub file: JsValue, pub mulai: f64, pub selesai: f64, pub masuk: String, pub keluar: String }
+pub struct Bagian { pub kunci: Vec<Kunci>, pub dasar: (f64, f64, f64), pub file: JsValue, pub mulai: f64, pub selesai: f64, pub masuk: String, pub keluar: String, pub laju: f64, pub vol: f64 }
 /// Zoom pada detik s: diperhalus di antara dua titik kunci
 pub fn zoom_di(kunci: &[Kunci], dasar: (f64, f64, f64), s: f64) -> (f64, f64, f64) {
     let (Some(a), Some(z)) = (kunci.first(), kunci.last()) else { return dasar };
@@ -209,7 +209,7 @@ pub async fn render(p: &Proyek, m: &JsValue, say: impl Fn(&str), batal: Rc<Cell<
         if get(&b.file, "type").as_string().is_some_and(|t| t.starts_with("image/")) {
             let pic = janji(call_hasil(&js_sys::global(), "createImageBitmap", &[b.file.clone()])?).await?;
             let (w, h) = (angka(&get(&pic, "width")), angka(&get(&pic, "height")));
-            klip.push(Klip { foto: true, track: pic, awal: 0.0, mulai: 0.0, n: ((b.selesai - b.mulai).max(0.1) * fps).round() as usize, w, h });
+            klip.push(Klip { foto: true, track: pic, awal: 0.0, mulai: 0.0, n: ((b.selesai - b.mulai).max(0.1) / b.laju * fps).round() as usize, w, h });
             continue;
         }
         let input = baru(&get(m, "Input"), &[obj(&[("formats", get(m, "ALL_FORMATS")), ("source", baru(&get(m, "BlobSource"), &[b.file.clone()])?)])])?;
@@ -219,7 +219,7 @@ pub async fn render(p: &Proyek, m: &JsValue, say: impl Fn(&str), batal: Rc<Cell<
         let awal = angka(&panggil(&track, "getFirstTimestamp", &[]).await?);
         let mulai = b.mulai.clamp(0.0, total);
         let selesai = if b.selesai > mulai { b.selesai.min(total) } else { total };
-        let n = ((selesai - mulai) * fps).round() as usize;
+        let n = ((selesai - mulai) / b.laju * fps).round() as usize;
         if n == 0 { return Err(galat(&format!("Bagian {}: waktu mulai dan selesai kosong", i + 1))); }
         let w = angka(&panggil(&track, "getDisplayWidth", &[]).await?);
         let h = angka(&panggil(&track, "getDisplayHeight", &[]).await?);
@@ -243,8 +243,8 @@ pub async fn render(p: &Proyek, m: &JsValue, say: impl Fn(&str), batal: Rc<Cell<
             if let Some(src) = suara(&b.file).await {
                 let dari = (c.mulai * RATE) as usize;
                 for i in 0..len.min(panjang - geser.min(panjang)) {
-                    let g = (p.suara_video * gain_klip(&b.masuk, &b.keluar, p.durasi, i as f64 / RATE, len as f64 / RATE)) as f32;
-                    for ch in 0..2 { if let Some(v) = src[ch].get(dari + i) { mix[ch][geser + i] += v * g; } }
+                    let g = (b.vol * p.suara_video * gain_klip(&b.masuk, &b.keluar, p.durasi, i as f64 / RATE, len as f64 / RATE)) as f32;
+                    for ch in 0..2 { if let Some(v) = src[ch].get(dari + (i as f64 * b.laju) as usize) { mix[ch][geser + i] += v * g; } }
                 }
             }
         }
@@ -313,7 +313,7 @@ pub async fn render(p: &Proyek, m: &JsValue, say: impl Fn(&str), batal: Rc<Cell<
     for (bi, (b, clip)) in p.bagian.iter().zip(&klip).enumerate() {
         let gen = if clip.foto { JsValue::UNDEFINED } else {
         let sink = baru(&get(m, "CanvasSink"), &[clip.track.clone(), obj(&[("width", w.into()), ("height", h.into()), ("fit", "contain".into()), ("poolSize", 2.into())])])?;
-        let waktu: Array = (0..clip.n).map(|i| JsValue::from(clip.awal + clip.mulai + i as f64 / fps)).collect();
+        let waktu: Array = (0..clip.n).map(|i| JsValue::from(clip.awal + clip.mulai + i as f64 * b.laju / fps)).collect();
         call_hasil(&sink, "canvasesAtTimestamps", &[waktu.into()])? };
         for i in 0..clip.n {
             if batal.get() { let _ = panggil(&out, "cancel", &[]).await; return Err(galat("dibatalkan")); }
@@ -326,13 +326,13 @@ pub async fn render(p: &Proyek, m: &JsValue, say: impl Fn(&str), batal: Rc<Cell<
                 let isi = get(&get(&hasil, "value"), "canvas");
                 if isi.is_object() { gambar(&bx, &isi, 0.0, 0.0, w, h); }
             }
-            perbesar(&zx, &bersih, w, h, zoom_di(&b.kunci, b.dasar, clip.mulai + i as f64 / fps));
+            perbesar(&zx, &bersih, w, h, zoom_di(&b.kunci, b.dasar, clip.mulai + i as f64 * b.laju / fps));
             if let Some((sink, akhir, j)) = &lama {
                 let lewat = i as f64 / fps;
                 if b.masuk == "halus" && lewat < p.durasi {
                     let isi = get(&panggil(sink, "getCanvas", &[(akhir + lewat).into()]).await?, "canvas");
                     let a = &p.bagian[*j];
-                    if isi.is_object() { perbesar(&lx, &isi, w, h, zoom_di(&a.kunci, a.dasar, klip[*j].mulai + klip[*j].n as f64 / fps)); }
+                    if isi.is_object() { perbesar(&lx, &isi, w, h, zoom_di(&a.kunci, a.dasar, klip[*j].mulai + klip[*j].n as f64 * a.laju / fps)); }
                 }
             }
             let global_t = frame as f64 / fps;
@@ -362,7 +362,7 @@ pub async fn render(p: &Proyek, m: &JsValue, say: impl Fn(&str), batal: Rc<Cell<
         gambar(&lx, &besar, 0.0, 0.0, w, h);
         lama = if clip.foto { None } else {
             let sink = baru(&get(m, "CanvasSink"), &[clip.track.clone(), obj(&[("width", w.into()), ("height", h.into()), ("fit", "contain".into()), ("poolSize", 1.into())])])?;
-            Some((sink, clip.awal + clip.mulai + clip.n as f64 / fps, bi))
+            Some((sink, clip.awal + clip.mulai + clip.n as f64 * b.laju / fps, bi))
         };
     }
     panggil(&out, "finalize", &[]).await?;

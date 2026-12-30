@@ -55,6 +55,34 @@ fn lukis_sudut(c: &JsValue, foto: &JsValue, p: &js_sys::Array) {
     }
 }
 
+fn lukis_qr(c: &JsValue, nama: &str, jab: &str, ins: &str, logo: Option<JsValue>) {
+    let waktu = js_sys::Date::new_0().to_locale_string("id-ID", &JsValue::UNDEFINED).as_string().unwrap_or_default();
+    let isi = format!("Ditandatangani oleh: {nama}\n{jab}\n{ins}\nWaktu: {waktu}\nTidak tersertifikasi PSrE");
+    let Ok(kode) = qrcode::QrCode::with_error_correction_level(isi.as_bytes(), qrcode::EcLevel::H) else { return };
+    set(c, "width", 1000);
+    set(c, "height", 360);
+    let x = ctx(c);
+    let kotak = |a: f64, b: f64, l: f64| { call(&x, "fillRect", &[a.into(), b.into(), l.into(), l.into()]); };
+    let n = kode.width();
+    let sel = (320.0 / n as f64).floor();
+    let lebar = sel * n as f64;
+    set(&x, "fillStyle", "#111");
+    for (i, w) in kode.to_colors().iter().enumerate() {
+        if *w == qrcode::Color::Dark { kotak(20.0 + (i % n) as f64 * sel, 20.0 + (i / n) as f64 * sel, sel); }
+    }
+    if let Some(l) = logo {
+        let (s, o) = (lebar * 0.22, 20.0 + lebar * 0.39);
+        set(&x, "fillStyle", "#fff");
+        kotak(o - 6.0, o - 6.0, s + 12.0);
+        call(&x, "drawImage", &[l, o.into(), o.into(), s.into(), s.into()]);
+    }
+    set(&x, "fillStyle", "#111");
+    for (teks, y, f) in [("Ditandatangani secara elektronik oleh:", 80.0, "26px"), (nama, 135.0, "bold 40px"), (jab, 185.0, "30px"), (ins, 230.0, "30px"), (waktu.as_str(), 280.0, "24px"), ("Tanda tangan QR · tidak tersertifikasi PSrE", 320.0, "20px")] {
+        set(&x, "font", format!("{f} sans-serif"));
+        call(&x, "fillText", &[teks.into(), 370.into(), y.into(), 610.into()]);
+    }
+}
+
 #[wasm_bindgen]
 pub fn buka_tte() {
     let doc = get(&js_sys::global(), "document");
@@ -63,6 +91,7 @@ pub fn buka_tte() {
 <div class="grid2"><button type="button" data-a="undo">Undo</button><button type="button" data-a="redo">Redo</button></div>
 <label>Foto kertas<input type="file" accept="image/*" capture="environment"></label><label>Upload gambar<input type="file" accept="image/*"></label>
 <label><input type="checkbox" checked> Hapus background foto</label>
+<h3>Atau tanda tangan QR</h3><input class="q-nama" placeholder="Nama"><input class="q-jab" placeholder="Jabatan"><input class="q-ins" placeholder="Instansi"><label>Logo di tengah QR (kosongkan = polos)<input class="q-logo" type="file" accept="image/*"></label><button type="button" data-a="qr">Buat QR</button>
 <p class="note">Gambar tanda tangan, bukan TTE tersertifikasi PSrE.</p>
 <div class="grid2"><button type="button" data-a="bersih">Bersihkan</button><button type="button" class="main" data-a="unduh">Unduh PNG</button></div><button type="button" data-a="tutup">Tutup</button>"#.into())], &[]);
     call(&get(&doc, "body"), "append", &[d.clone()]);
@@ -119,7 +148,7 @@ pub fn buka_tte() {
     set(&d, "onchange", cb(move |e| {
         let input = get(&e, "target");
         let file = get(&get(&input, "files"), "0");
-        if !file.is_object() { return; }
+        if !file.is_object() || get(&input, "className").as_string().as_deref() == Some("q-logo") { return; }
         let (cv, u, at, kotak) = (cv.clone(), u.clone(), at.clone(), kotak.clone());
         wasm_bindgen_futures::spawn_local(async move {
             let Ok(foto) = kanvas_dari(&file, 1600.0).await else { return };
@@ -153,6 +182,19 @@ pub fn buka_tte() {
                 if let Some(s) = undo.borrow_mut().pop() { pasang(&cv, &s); }
                 if a == "undo" { return; }
             }
+        }
+        if a == "qr" {
+            let isi = |k: &str| get(&call(&kotak, "querySelector", &[k.into()]), "value").as_string().unwrap_or_default();
+            let (nama, jab, ins) = (isi(".q-nama"), isi(".q-jab"), isi(".q-ins"));
+            if nama.trim().is_empty() { return; }
+            let logo = get(&get(&call(&kotak, "querySelector", &[".q-logo".into()]), "files"), "0");
+            undo.borrow_mut().push(salinan(&cv));
+            let cv = cv.clone();
+            wasm_bindgen_futures::spawn_local(async move {
+                let logo = if logo.is_object() { kanvas_dari(&logo, 400.0).await.ok() } else { None };
+                lukis_qr(&cv, &nama, &jab, &ins, logo);
+            });
+            return;
         }
         match a.as_str() {
             "undo" => if let Some(s) = undo.borrow_mut().pop() { redo.borrow_mut().push(salinan(&cv)); pasang(&cv, &s); },
