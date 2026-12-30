@@ -52,7 +52,7 @@ fn pre(teks: JsValue) -> JsValue { el("pre", &[("textContent", teks)], &[]) }
 
 async fn isi(blob: &JsValue, ext: &str, url: &JsValue, impor: &Function) -> Result<Vec<JsValue>, JsValue> {
     let muat = |u: String| tunggu(impor.call1(&JsValue::NULL, &u.into()).unwrap_or_default());
-    let media = |t: &str| el(t, &[("src", url.clone()), ("controls", true.into())], &[]);
+    let media = |t: &str| el(t, &[("src", url.clone()), ("controls", true.into()), ("controlsList", "nodownload noplaybackrate noremoteplayback".into()), ("disablePictureInPicture", true.into())], &[]);
     let buffer = || janji(blob, "arrayBuffer", &[]);
     Ok(match ext {
         "mp3" | "wav" | "m4a" | "ogg" => vec![media("audio")],

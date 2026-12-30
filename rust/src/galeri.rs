@@ -91,7 +91,7 @@ pub fn galeri(kotak: JsValue, items: Array, opsi: JsValue) {
             let u = url("createObjectURL", &b);
             urls.push(&u);
             if besar && jenis.starts_with("video/") {
-                el("video", &[("src", u), ("controls", true.into()), ("playsInline", true.into()), ("preload", "metadata".into())], &[])
+                el("video", &[("src", u), ("controls", true.into()), ("controlsList", "nodownload noplaybackrate noremoteplayback".into()), ("disablePictureInPicture", true.into()), ("playsInline", true.into()), ("preload", "metadata".into())], &[])
             } else if jenis.starts_with("image/") { el("img", &[("src", u), ("alt", nama(&x).into()), ("loading", "lazy".into())], &[]) }
             else {
                 let src = format!("{}#t=0.1", u.as_string().unwrap_or_default());

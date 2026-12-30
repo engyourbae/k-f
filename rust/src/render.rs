@@ -340,7 +340,7 @@ pub async fn render(p: &Proyek, m: &JsValue, say: impl Fn(&str), batal: Rc<Cell<
                 let lewat = global_t - l.di;
                 if lewat < 0.0 || lewat >= l.selesai - l.mulai { continue; }
                 let src = if pic.is_object() { pic.clone() } else { get(&panggil(sink, "getCanvas", &[(awal + l.mulai + lewat).into()]).await?, "canvas") };
-                if src.is_object() { tempel(&zx, &src, w, h, (l.x, l.y, l.skala)); }
+                if src.is_object() { crate::overlay::lukis(&zx, &src, &l.file, w, h, crate::overlay::posisi(&l.file, lewat).unwrap_or((l.x, l.y, l.skala))); }
             }
             hentak(&zx, &besar, w, h, global_t, &p.beat, p.kilat);
             lukis(&x, &besar, &lalu, w, h, &Adegan { masuk: &b.masuk, keluar: &b.keluar, ada_lalu: bi > 0, t: i as f64 / fps, len: clip.n as f64 / fps,

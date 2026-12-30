@@ -5,6 +5,7 @@ mod pindai;
 mod halaman;
 mod dom;
 mod capcut;
+mod overlay;
 mod latarfoto;
 mod db;
 mod riwayat;

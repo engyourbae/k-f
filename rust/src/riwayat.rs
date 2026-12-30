@@ -71,7 +71,7 @@ fn media(x: &JsValue) -> JsValue {
     let src = alamat(&blob);
     L.with(|l| l.borrow_mut().urls.push(src.clone()));
     if foto { el("img", &[("src", src), ("alt", "".into())], &[]) }
-    else { el("video", &[("src", src), ("muted", true.into()), ("controls", true.into()), ("preload", "metadata".into())], &[]) }
+    else { el("video", &[("src", src), ("muted", true.into()), ("controls", true.into()), ("controlsList", "nodownload noplaybackrate noremoteplayback".into()), ("disablePictureInPicture", true.into()), ("preload", "metadata".into())], &[]) }
 }
 
 fn unduh(x: &JsValue) {

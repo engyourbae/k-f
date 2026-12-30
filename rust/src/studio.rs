@@ -287,6 +287,11 @@ impl St {
         if self.main && !k.kunci.is_empty() {
             for (s, v) in [(".zoom", zoom.0), (".zx", zoom.1 * 100.0), (".zy", zoom.2 * 100.0)] { set(&q(&self.panel, s), "value", v); }
         }
+        // ikuti titik kunci hanya saat waktu berubah, supaya overlay tetap bisa diseret
+        if (WAKTU.with(|w| w.replace(self.t)) - self.t).abs() > 0.001 {
+            let t = self.t;
+            for l in &mut self.lapis { if let Some(p) = crate::overlay::posisi(&l.k.file, t - l.di) { (l.x, l.y, l.skala) = p; } }
+        }
         for l in &self.lapis {
             let (v, lewat) = (&l.k.video, self.t - l.di);
             let aktif = lewat >= 0.0 && lewat < l.k.len();
@@ -302,7 +307,7 @@ impl St {
                     if aktif && !get(v, "seeking").is_truthy() && (angka(v, "currentTime") - mau).abs() > 0.1 { set(v, "currentTime", mau); }
                 }
             }
-            if aktif { tempel(&konteks2d(&self.zoom), v, angka(&self.zoom, "width"), angka(&self.zoom, "height"), (l.x, l.y, l.skala)); }
+            if aktif { crate::overlay::lukis(&konteks2d(&self.zoom), v, &l.k.file, angka(&self.zoom, "width"), angka(&self.zoom, "height"), (l.x, l.y, l.skala)); }
         }
         // bar video lapisan
         let wadah = q(&self.panel, ".bar-lapis");
@@ -561,13 +566,16 @@ fn buat(s: &S, m: &JsValue) {
     let (m, batal) = (m.clone(), BATAL.with(|b| b.clone()));
     batal.set(false);
     spawn_local(async move {
-        match render(&p, &m, status, batal).await {
+        crate::overlay::maju("Menyiapkan…", Some(0));
+        match render(&p, &m, |t: &str| { status(t); crate::overlay::maju(t, None) }, batal).await {
             Ok(blob) => {
                 let hasil = obj(&[("name", "video-edit.mp4".into()), ("blob", blob)]);
                 API.with(|a| { call(&a.borrow(), "add", &[Array::of1(&hasil).into()]); });
-                status("Video jadi. Ketuk Tutup untuk mengunduhnya.");
+                crate::overlay::maju("Video jadi, sedang diunduh.", Some(100));
+                crate::overlay::unduh(&get(&hasil, "blob"));
+                status("Video jadi.");
             }
-            Err(e) => status(&format!("Gagal: {}", str_(&e, "message"))),
+            Err(e) => { let t = format!("Gagal: {}", str_(&e, "message")); crate::overlay::maju(&t, None); status(&t) }
         }
         sibuk(&panel, false);
     });
@@ -580,6 +588,7 @@ fn aksi(s: &S, m: &JsValue, b: JsValue) {
     let panel = s.borrow().panel.clone();
     if !tab.is_empty() { return buka_tab(&panel, &tab); }
     let a = str_(&data, "a");
+    if a == "kunci" || a.starts_with("ov-") { return ov_aksi(s, &panel, &a); }
     let i: usize = str_(&data, "i").parse().unwrap_or(0);
     match a.as_str() {
         "buat" => return buat(s, m),
@@ -869,6 +878,7 @@ fn buat_editor(m: JsValue) -> S {
     call(&js_sys::global(), "requestAnimationFrame", &[f]);
     pasang_geser(&s, &panel);
     pasang_lapis(&s, &panel);
+    pasang_ov(&s, &panel);
     pasang_usap(&s, &panel);
     RIWAYAT.with(|r| *r.borrow_mut() = (Vec::new(), 0));
     // rekam sesaat setelah setiap ketukan, supaya tiap langkah bisa di-undo
@@ -1351,4 +1361,83 @@ fn pasang_usap(s: &S, panel: &JsValue) {
         let (g, c) = (usap.clone(), bar.clone());
         call(&bar, "addEventListener", &["pointercancel".into(), cb(move |_| { g.set((f64::NAN, 0.0, false)); call(&get(&c, "classList"), "remove", &["angkat".into()]); })]);
     }
+}
+
+thread_local!(static WAKTU: Cell<f64> = Cell::new(-1.0));
+/// Overlay paling atas yang tampil di garis waktu
+fn ov_aktif(st: &St) -> Option<usize> { st.lapis.iter().rposition(|l| st.t >= l.di && st.t < l.di + l.k.len()) }
+
+fn ov_aksi(s: &S, panel: &JsValue, a: &str) {
+    if a == "ov-tutup" { set(&q(panel, ".cc-maju"), "hidden", true); return; }
+    let Ok(mut st) = s.try_borrow_mut() else { return };
+    let Some(n) = ov_aktif(&st) else {
+        drop(st);
+        if a == "kunci" { call(&q(panel, "[data-a=titik]"), "click", &[]); } else { status("Geser garis waktu ke overlay dulu."); }
+        return;
+    };
+    st.jeda();
+    if a == "ov-hapus" {
+        let l = st.lapis.remove(n);
+        call(&l.k.video, "pause", &[]);
+        call(&q(panel, ".bar-lapis"), "replaceChildren", &[]);
+    } else {
+        let (t, l) = (st.t, &st.lapis[n]);
+        let mut atur = crate::overlay::baca(&l.k.file);
+        let lokal = t - l.di;
+        atur.titik.retain(|k| a != "ov-gerak" && (k[0] - lokal).abs() > 0.1);
+        if a == "kunci" {
+            atur.titik.push([lokal, l.x, l.y, l.skala]);
+            atur.titik.sort_by(|a, b| a[0].total_cmp(&b[0]));
+            status(&format!("Titik gerak {} tersimpan", atur.titik.len()));
+        } else { status("Gerak overlay dihapus"); }
+        crate::overlay::simpan(&l.k.file, &atur);
+    }
+    st.gambar_ulang();
+}
+
+fn pasang_ov(s: &S, panel: &JsValue) {
+    let (x, p) = (s.clone(), panel.clone());
+    call(panel, "addEventListener", &["change".into(), cb(move |e| {
+        let t = get(&e, "target");
+        if str_(&t, "className") != "file-ov" { return; }
+        let file = Array::from(&get(&t, "files")).get(0);
+        set(&t, "value", "");
+        if !file.is_object() { return; }
+        let alamat = url("createObjectURL", &file).as_string().unwrap_or_default();
+        let (x, p) = (x.clone(), p.clone());
+        let k = { let mut st = x.borrow_mut(); klip_baru(&mut st, file, alamat) };
+        spawn_local(async move {
+            let v = k.video.clone();
+            let siap = if foto(&k.file) { tunggu(call(&v, "decode", &[])).await.is_ok() } else {
+                angka(&v, "readyState") >= 1.0 || JsFuture::from(Promise::new(&mut |ya, tidak| { set(&v, "onloadedmetadata", ya); set(&v, "onerror", tidak); })).await.is_ok()
+            };
+            if !siap { return status("Overlay tidak bisa dibuka."); }
+            let dur = if foto(&k.file) { 3.0 } else { let d = angka(&v, "duration"); if d.is_finite() && d > 0.0 { d } else { 3.0 } };
+            let mut k = k;
+            (k.dur, k.mulai, k.selesai) = (dur, 0.0, dur);
+            let mut st = x.borrow_mut();
+            let di = st.t.min((st.total() - 0.2).max(0.0));
+            st.lapis.push(Lapis { k, di, x: 50.0, y: 50.0, skala: 50.0 });
+            call(&q(&p, ".bar-lapis"), "replaceChildren", &[]);
+            st.gambar_ulang();
+        });
+    })]);
+    let (x, p) = (s.clone(), panel.clone());
+    call(panel, "addEventListener", &["input".into(), cb(move |e| {
+        let t = get(&e, "target");
+        let kelas = str_(&t, "className");
+        if !kelas.starts_with("ov-") { return; }
+        let Ok(mut st) = x.try_borrow_mut() else { return };
+        let Some(n) = ov_aktif(&st) else { return status("Geser garis waktu ke overlay dulu.") };
+        if kelas == "ov-besar" {
+            st.lapis[n].skala = num(&p, ".ov-besar");
+        } else {
+            let file = st.lapis[n].k.file.clone();
+            let mut a = crate::overlay::baca(&file);
+            a.krom = if cek(&p, ".ov-krom") { val(&p, ".ov-warna") } else { String::new() };
+            a.tol = num(&p, ".ov-tol");
+            crate::overlay::simpan(&file, &a);
+        }
+        st.gambar_ulang();
+    })]);
 }
