@@ -232,3 +232,4 @@ body:has(.studio) .hero{display:none}
 .studio:has(.atas) .layar{flex:0 1 38svh;min-height:24svh}
 .studio:has(.atas) section{flex:1 1 0;min-height:24svh;max-height:none;overflow-y:auto}
 .studio .bar-teks span,.studio .bar-musik span{text-overflow:ellipsis}
+.studio .bar-musik{-webkit-touch-callout:none;user-select:none}.studio .bar-musik.angkat span{background:#f08a3c;box-shadow:0 0 0 2px #222 inset;cursor:grabbing}
