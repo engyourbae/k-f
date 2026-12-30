@@ -48,13 +48,19 @@ pub fn lukis(x: &JsValue, src: &JsValue, f: &JsValue, w: f64, h: f64, pos: (f64,
     let cx = call(&c, "getContext", &["2d".into(), obj(&[("willReadFrequently", true.into())])]);
     gambar(&cx, src, 0.0, 0.0, cw, ch);
     let (mut d, pw, ph) = piksel(&c);
-    // bandingkan warna (kroma) saja supaya bayangan layar hijau ikut hilang
-    let kroma = |r: f64, g: f64, b: f64| (-0.169 * r - 0.331 * g + 0.5 * b, 0.5 * r - 0.419 * g - 0.081 * b);
-    let (u, v) = kroma((rgb >> 16) as f64, (rgb >> 8 & 255) as f64, (rgb & 255) as f64);
+    // bandingkan rona supaya hijau terang maupun gelap sama-sama terbuang
+    let kunci = rona((rgb >> 16) as f64, (rgb >> 8 & 255) as f64, (rgb & 255) as f64);
     for p in d.chunks_exact_mut(4) {
-        let (pu, pv) = kroma(p[0] as f64, p[1] as f64, p[2] as f64);
-        let jarak = ((pu - u).powi(2) + (pv - v).powi(2)).sqrt();
-        p[3] = (p[3] as f64 * ((jarak - a.tol * 0.6) / 24.0).clamp(0.0, 1.0)) as u8;
+        let (r, g, b) = (p[0] as f64, p[1] as f64, p[2] as f64);
+        let (h, sat, val) = rona(r, g, b);
+        let jarak = if kunci.1 < 0.2 {
+            // warna kunci putih, hitam, atau abu
+            ((h_beda(val, kunci.2) * 255.0).abs() + (sat - kunci.1).abs() * 255.0) / a.tol
+        } else if sat < 0.25 || val < 0.12 { 9.0 } else {
+            let beda = (h - kunci.0).abs();
+            beda.min(360.0 - beda) / (a.tol * 0.5)
+        };
+        p[3] = (p[3] as f64 * ((jarak - 1.0) / 0.25).clamp(0.0, 1.0)) as u8;
     }
     if tulis(&c, &d, pw, ph).is_ok() { tempel(x, &c, w, h, pos); }
 }
@@ -79,3 +85,22 @@ pub fn maju(teks: &str, persen: Option<u32>) {
         set(&call(&l, "querySelector", &["progress".into()]), "value", p);
     }
 }
+
+fn h_beda(a: f64, b: f64) -> f64 { a - b }
+/// (rona 0..360, kepekatan 0..1, terang 0..1)
+fn rona(r: f64, g: f64, b: f64) -> (f64, f64, f64) {
+    let (maks, min) = (r.max(g).max(b), r.min(g).min(b));
+    let c = maks - min;
+    let h = if c == 0.0 { 0.0 } else if maks == r { ((g - b) / c).rem_euclid(6.0) } else if maks == g { (b - r) / c + 2.0 } else { (r - g) / c + 4.0 };
+    (h * 60.0, if maks == 0.0 { 0.0 } else { c / maks }, maks / 255.0)
+}
+/// Warna pojok kiri atas = warna latar yang mau dibuang
+pub fn warna_pojok(src: &JsValue) -> Option<String> {
+    let c = kanvas(8.0, 8.0);
+    let cx = call(&c, "getContext", &["2d".into()]);
+    call(&cx, "drawImage", &[src.clone(), 2.into(), 2.into(), 8.into(), 8.into(), 0.into(), 0.into(), 8.into(), 8.into()]);
+    let (d, _, _) = piksel(&c);
+    (d.len() > 3 && d[3] > 0).then(|| format!("#{:02x}{:02x}{:02x}", d[0], d[1], d[2]))
+}
+pub fn mentah(f: &JsValue) -> String { call(&global("localStorage"), "getItem", &[id(f).into()]).as_string().unwrap_or_default() }
+pub fn pulih(f: &JsValue, s: &str) { call(&global("localStorage"), "setItem", &[id(f).into(), s.into()]); }

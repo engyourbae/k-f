@@ -1168,7 +1168,7 @@ fn pasang_teks(panel: &JsValue, teks: &Array) {
     }
 }
 
-struct Rekam { klip: Vec<Klip>, lapis: Vec<(Klip, f64, f64, f64, f64)>, beat: Vec<f64>, kilat: bool, teks: Array, tanda: String }
+struct Rekam { atur: Vec<(JsValue, String)>, klip: Vec<Klip>, lapis: Vec<(Klip, f64, f64, f64, f64)>, beat: Vec<f64>, kilat: bool, teks: Array, tanda: String }
 thread_local!(static RIWAYAT: std::cell::RefCell<(Vec<Rc<Rekam>>, usize)> = Default::default());
 
 /// Simpan keadaan sekarang ke riwayat bila ada yang berubah
@@ -1176,7 +1176,8 @@ fn catat(st: &St) {
     if st.klip.iter().any(|k| k.dur <= 0.0) { return; }
     let teks: Vec<Vec<String>> = semua(&st.panel, ".blok-teks").iter().map(|t| ISIAN_TEKS.iter().chain(&PILIHAN_TEKS).chain(&[".tx"]).map(|k| val(t, k)).collect()).collect();
     let klip: Vec<_> = st.klip.iter().map(|k| (k.id, k.mulai, k.selesai, k.laju, k.vol, &k.efek, k.dasar, &k.kunci)).collect();
-    let lapis: Vec<_> = st.lapis.iter().map(|l| (l.k.id, l.di, l.x, l.y, l.skala)).collect();
+    // overlay bertitik kunci: posisinya ikut waktu, jadi tidak dihitung sebagai editan
+    let lapis: Vec<_> = st.lapis.iter().map(|l| { let a = crate::overlay::mentah(&l.k.file); let diam = crate::overlay::baca(&l.k.file).titik.is_empty(); (l.k.id, l.di, diam.then_some((l.x, l.y, l.skala)), a) }).collect();
     let tanda = format!("{klip:?}{lapis:?}{:?}{}{teks:?}", st.beat, st.kilat);
     RIWAYAT.with(|r| {
         let mut r = r.borrow_mut();
@@ -1184,6 +1185,7 @@ fn catat(st: &St) {
         if daftar.get(*di).is_some_and(|x| x.tanda == tanda) || (daftar.is_empty() && st.klip.is_empty()) { return; }
         daftar.truncate(*di + 1);
         daftar.push(Rc::new(Rekam {
+            atur: st.lapis.iter().map(|l| (l.k.file.clone(), crate::overlay::mentah(&l.k.file))).collect(),
             klip: st.klip.clone(), lapis: st.lapis.iter().map(|l| (l.k.clone(), l.di, l.x, l.y, l.skala)).collect(),
             beat: st.beat.clone(), kilat: st.kilat,
             teks: teks.iter().map(|t| t.iter().map(|v| JsValue::from(v.as_str())).collect::<Array>()).collect(), tanda,
@@ -1209,6 +1211,8 @@ fn jelajah(s: &S, maju: bool) {
     st.klip = x.klip.clone();
     st.lapis = x.lapis.iter().map(|(k, di, a, b, c)| Lapis { k: k.clone(), di: *di, x: *a, y: *b, skala: *c }).collect();
     st.beat = x.beat.clone();
+    for (f, a) in &x.atur { crate::overlay::pulih(f, a); }
+    WAKTU.with(|w| w.set(-1.0));
     st.kilat = x.kilat;
     st.pilih = st.pilih.min(st.klip.len().saturating_sub(1));
     st.aktif = st.aktif.min(st.klip.len().saturating_sub(1));
@@ -1388,7 +1392,7 @@ fn ov_aksi(s: &S, panel: &JsValue, a: &str) {
         if a == "kunci" {
             atur.titik.push([lokal, l.x, l.y, l.skala]);
             atur.titik.sort_by(|a, b| a[0].total_cmp(&b[0]));
-            status(&format!("Titik gerak {} tersimpan", atur.titik.len()));
+            status(&format!("Titik {} tersimpan. Geser waktu, pindahkan, tekan lagi.", atur.titik.len()));
         } else { status("Gerak overlay dihapus"); }
         crate::overlay::simpan(&l.k.file, &atur);
     }
@@ -1434,6 +1438,10 @@ fn pasang_ov(s: &S, panel: &JsValue) {
         } else {
             let file = st.lapis[n].k.file.clone();
             let mut a = crate::overlay::baca(&file);
+            // saat baru dinyalakan, ambil warna latar dari pojok video
+            if cek(&p, ".ov-krom") && a.krom.is_empty() {
+                if let Some(w) = crate::overlay::warna_pojok(&st.lapis[n].k.video) { set(&q(&p, ".ov-warna"), "value", w); }
+            }
             a.krom = if cek(&p, ".ov-krom") { val(&p, ".ov-warna") } else { String::new() };
             a.tol = num(&p, ".ov-tol");
             crate::overlay::simpan(&file, &a);

@@ -11,13 +11,18 @@ const HTML: &str = r##"<div class="atas"><b>Latar Foto</b><span class="lapor" ar
 <div class="lf-layar"><p>Pilih foto, SVG, atau PDF</p></div><div class="lf-daftar"></div>
 <div class="lf-warna"><input type="color" class="warna" value="#d81f26" aria-label="Warna bebas"></div>
 <div class="alat-edit"><label class="lf-tombol"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg><small>Foto/PDF</small><input type="file" class="f" accept="image/*,.svg,.pdf" multiple hidden></label>
-<button type="button" data-l="hapus"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg><small>Hapus BG</small></button>
+<button type="button" data-l="hapus"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20L15 9M15 4v2M20 9h-2M19 5l-1.5 1.5"/></svg><small>Hapus BG</small></button>
+<button type="button" data-l="urung"><b>↶</b><small>Undo</small></button>
+<button type="button" data-l="ulang"><b>↷</b><small>Redo</small></button>
+<button type="button" data-l="buang"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg><small>Hapus foto</small></button>
+<button type="button" data-l="kosong"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg><small>Hapus semua</small></button>
 <button type="button" data-l="bening"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v16H4zM4 12h16M12 4v16"/></svg><small>Transparan</small></button>
 <label class="lf-tombol"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h10"/></svg><small>Warna CSV</small><input type="file" class="csv" accept=".csv,.txt" hidden></label>
 <label class="lf-tombol"><select class="rasio"><option value="0">Asli</option><option value="2x3">2×3</option><option value="3x4">3×4</option><option value="4x6">4×6</option></select><small>Pas foto</small></label>
 <label class="lf-tombol"><input type="checkbox" class="lembar"><small>Lembar 4R</small></label></div>"##;
 
-struct St { akar: JsValue, foto: Vec<(JsValue, String)>, pilih: usize, warna: String, sibuk: bool }
+struct Snap { foto: Vec<(JsValue, String)>, pilih: usize, warna: String, rasio: String, lembar: bool }
+struct St { riwayat: Vec<Snap>, di: usize, jeda: JsValue, akar: JsValue, foto: Vec<(JsValue, String)>, pilih: usize, warna: String, sibuk: bool }
 type S = Rc<RefCell<St>>;
 
 fn q(o: &JsValue, s: &str) -> JsValue { call(o, "querySelector", &[s.into()]) }
@@ -52,7 +57,43 @@ fn rakit(st: &St, i: usize) -> JsValue {
     kertas
 }
 
+fn potret(st: &St) -> Snap {
+    Snap { foto: st.foto.clone(), pilih: st.pilih, warna: st.warna.clone(), rasio: teks(&q(&st.akar, ".rasio"), "value"), lembar: get(&q(&st.akar, ".lembar"), "checked").is_truthy() }
+}
+/// Rekam setelah berhenti berubah 0,4 detik (geser warna tidak jadi ratusan langkah)
+fn catat(s: &S) {
+    let x = s.clone();
+    let lama = s.borrow().jeda.clone();
+    call(&js_sys::global(), "clearTimeout", &[lama]);
+    let id = call(&js_sys::global(), "setTimeout", &[cb(move |_| {
+        let Ok(mut st) = x.try_borrow_mut() else { return };
+        let baru = potret(&st);
+        let sama = st.riwayat.get(st.di).is_some_and(|a| a.warna == baru.warna && a.rasio == baru.rasio && a.lembar == baru.lembar && a.foto.len() == baru.foto.len() && a.foto.iter().zip(&baru.foto).all(|(p, q)| p.0 == q.0));
+        if sama { return; }
+        if !st.riwayat.is_empty() { let n = st.di + 1; st.riwayat.truncate(n); }
+        st.riwayat.push(baru);
+        if st.riwayat.len() > 30 { st.riwayat.remove(0); }
+        st.di = st.riwayat.len() - 1;
+    }), 400.into()]);
+    s.borrow_mut().jeda = id;
+}
+fn jelajah(s: &S, maju: bool) {
+    let mut st = s.borrow_mut();
+    if st.sibuk || st.riwayat.is_empty() { return; }
+    let di = if maju { (st.di + 1).min(st.riwayat.len() - 1) } else { st.di.saturating_sub(1) };
+    st.di = di;
+    let a = &st.riwayat[di];
+    let (foto, pilih, warna, rasio, lembar) = (a.foto.clone(), a.pilih, a.warna.clone(), a.rasio.clone(), a.lembar);
+    st.pilih = pilih.min(foto.len().saturating_sub(1));
+    st.foto = foto;
+    st.warna = warna;
+    set(&q(&st.akar, ".rasio"), "value", rasio.as_str());
+    set(&q(&st.akar, ".lembar"), "checked", lembar);
+    if st.foto.is_empty() { set(&q(&st.akar, ".lf-layar"), "innerHTML", "<p>Pilih foto, SVG, atau PDF</p>"); }
+}
+
 fn segarkan(s: &S) {
+    catat(s);
     let st = s.borrow();
     let layar = q(&st.akar, ".lf-layar");
     let daftar = q(&st.akar, ".lf-daftar");
@@ -228,8 +269,9 @@ fn tugas(s: &S, f: impl std::future::Future<Output = Result<(), JsValue>> + 'sta
 
 #[wasm_bindgen]
 pub fn latar_warna(card: JsValue) {
+    crate::roda::pasang();
     let akar = el("div", &[("className", "latarfoto".into()), ("innerHTML", HTML.into())], &[]);
-    let s: S = Rc::new(RefCell::new(St { akar: akar.clone(), foto: Vec::new(), pilih: 0, warna: "#d81f26".into(), sibuk: false }));
+    let s: S = Rc::new(RefCell::new(St { riwayat: Vec::new(), di: 0, jeda: JsValue::UNDEFINED, akar: akar.clone(), foto: Vec::new(), pilih: 0, warna: "#d81f26".into(), sibuk: false }));
     let rak = q(&akar, ".lf-warna");
     for w in ["#d81f26", "#0b5cad", "#ffffff", "#000000", "#2e9e5b", "#ffd21f"] { tambah_warna(&rak, w); }
     let x = s.clone();
@@ -242,7 +284,16 @@ pub fn latar_warna(card: JsValue) {
         match teks(&d, "l").as_str() {
             "simpan" => return tugas(&x, simpan(x.clone())),
             "hapus" => return tugas(&x, buang_latar(x.clone())),
+            "urung" => jelajah(&x, false),
+            "ulang" => jelajah(&x, true),
             "bening" => x.borrow_mut().warna.clear(),
+            "buang" | "kosong" => {
+                let mut st = x.borrow_mut();
+                if st.sibuk || st.foto.is_empty() { return; }
+                if teks(&d, "l") == "kosong" { st.foto.clear(); } else { let i = st.pilih; st.foto.remove(i); }
+                st.pilih = st.pilih.min(st.foto.len().saturating_sub(1));
+                if st.foto.is_empty() { set(&q(&st.akar, ".lf-layar"), "innerHTML", "<p>Pilih foto, SVG, atau PDF</p>"); }
+            }
             _ => {}
         }
         segarkan(&x);
@@ -276,6 +327,7 @@ pub fn latar_warna(card: JsValue) {
         });
     }));
     call(&card, "append", &[akar]);
+    catat(&s);
 }
 
 fn tambah_warna(rak: &JsValue, w: &str) {

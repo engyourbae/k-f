@@ -55,10 +55,19 @@ fn lukis_sudut(c: &JsValue, foto: &JsValue, p: &js_sys::Array) {
     }
 }
 
-fn lukis_qr(c: &JsValue, nama: &str, jab: &str, ins: &str, logo: Option<JsValue>) {
+async fn lukis_qr(c: &JsValue, nama: &str, jab: &str, ins: &str, logo: Option<JsValue>) {
     let waktu = js_sys::Date::new_0().to_locale_string("id-ID", &JsValue::UNDEFINED).as_string().unwrap_or_default();
     let isi = format!("Ditandatangani oleh: {nama}\n{jab}\n{ins}\nWaktu: {waktu}\nTidak tersertifikasi PSrE");
-    let Ok(kode) = qrcode::QrCode::with_error_correction_level(isi.as_bytes(), qrcode::EcLevel::H) else { return };
+    // ukuran 1000x360 berarti kanvas sudah berisi stempel QR: pakai goresan yang disimpan
+    if !(get(c, "width").as_f64() == Some(1000.0) && get(c, "height").as_f64() == Some(360.0)) { let data = kecilkan(c).await; GORES.with(|g| g.replace(data)); }
+    let gores = GORES.with(|g| g.borrow().clone());
+    let isi = if gores.is_empty() { isi } else {
+        let e = |s: &str| String::from(js_sys::encode_uri_component(s));
+        let dasar = get(&global("location"), "href").as_string().unwrap_or_default();
+        let alamat = get(&js_sys::Reflect::construct(global("URL").unchecked_ref::<js_sys::Function>(), &js_sys::Array::of2(&"ttd.html".into(), &dasar.into())).unwrap_or(JsValue::UNDEFINED), "href").as_string().unwrap_or_default();
+        format!("{alamat}#n={}&j={}&i={}&w={}&s={}", e(nama), e(jab), e(ins), e(&waktu), e(&gores))
+    };
+    let Ok(kode) = qrcode::QrCode::with_error_correction_level(isi.as_bytes(), qrcode::EcLevel::M) else { return };
     set(c, "width", 1000);
     set(c, "height", 360);
     let x = ctx(c);
@@ -93,7 +102,7 @@ pub fn buka_tte() {
 <div class="grid2"><button type="button" data-a="undo">Undo</button><button type="button" data-a="redo">Redo</button></div>
 <label>Foto kertas<input type="file" accept="image/*" capture="environment"></label><label>Upload gambar<input type="file" accept="image/*"></label>
 <label><input type="checkbox" checked> Hapus background foto</label>
-<h3>Atau tanda tangan QR</h3><input class="q-nama" placeholder="Nama"><input class="q-jab" placeholder="Jabatan"><input class="q-ins" placeholder="Instansi"><label>Logo di tengah QR (kosongkan = polos)<input class="q-logo" type="file" accept="image/*"></label><button type="button" data-a="qr">Buat QR</button><button type="button" data-a="lihat">Lihat besar</button>
+<h3>Atau tanda tangan QR</h3><label>Nama <i class="wajib"></i><input class="q-nama" placeholder="Nama"></label><label>Jabatan <i class="wajib"></i><input class="q-jab" placeholder="Jabatan"></label><label>Instansi <i class="wajib"></i><input class="q-ins" placeholder="Instansi"></label><label>Logo di tengah QR (kosongkan = polos)<input class="q-logo" type="file" accept="image/*"></label><button type="button" data-a="qr">Buat QR</button><button type="button" data-a="lihat">Lihat besar</button>
 <p class="note">Gambar tanda tangan, bukan TTE tersertifikasi PSrE.</p>
 <div class="grid2"><button type="button" data-a="bersih">Bersihkan</button><button type="button" class="main" data-a="unduh">Unduh PNG</button></div><button type="button" data-a="tutup">Tutup</button>"#.into())], &[]);
     call(&get(&doc, "body"), "append", &[d.clone()]);
@@ -188,13 +197,20 @@ pub fn buka_tte() {
         if a == "qr" {
             let isi = |k: &str| get(&call(&kotak, "querySelector", &[k.into()]), "value").as_string().unwrap_or_default();
             let (nama, jab, ins) = (isi(".q-nama"), isi(".q-jab"), isi(".q-ins"));
-            if nama.trim().is_empty() { return; }
+            let mut kurang = false;
+            for k in [".q-nama", ".q-jab", ".q-ins"] {
+                let n = call(&kotak, "querySelector", &[k.into()]);
+                let kosong = isi(k).trim().is_empty();
+                call(&get(&n, "classList"), "toggle", &["kurang".into(), kosong.into()]);
+                if kosong && !kurang { kurang = true; call(&n, "focus", &[]); }
+            }
+            if kurang { return; }
             let logo = get(&get(&call(&kotak, "querySelector", &[".q-logo".into()]), "files"), "0");
             undo.borrow_mut().push(salinan(&cv));
             let cv = cv.clone();
             wasm_bindgen_futures::spawn_local(async move {
                 let logo = if logo.is_object() { kanvas_dari(&logo, 400.0).await.ok() } else { None };
-                lukis_qr(&cv, &nama, &jab, &ins, logo);
+                lukis_qr(&cv, &nama, &jab, &ins, logo).await;
             });
             return;
         }
@@ -229,4 +245,31 @@ pub fn buka_tte() {
         }
     }));
     call(&d, "showModal", &[]);
+}
+
+thread_local!(static GORES: std::cell::RefCell<String> = Default::default());
+/// Goresan jadi bitmap 1-bit 200x90 (ada tepi, di tengah), dimampatkan agar muat di QR
+async fn kecilkan(c: &JsValue) -> String {
+    let (d, w, h) = crate::latar::piksel(c);
+    let tinta = |x: usize, y: usize| { let p = (y * w + x) * 4; d[p + 3] > 60 && crate::luma(&d, p) < 170.0 };
+    let (mut l, mut t, mut r, mut b) = (w, h, 0, 0);
+    for y in 0..h { for x in 0..w { if tinta(x, y) { l = l.min(x); t = t.min(y); r = r.max(x + 1); b = b.max(y + 1); } } }
+    if r <= l { return String::new(); }
+    let k = ((r - l) as f64 / 188.0).max((b - t) as f64 / 78.0).max(1.0);
+    let (ox, oy) = ((200.0 - (r - l) as f64 / k) / 2.0, (90.0 - (b - t) as f64 / k) / 2.0);
+    let mut hit = vec![0u32; 200 * 90];
+    for y in t..b { for x in l..r { if tinta(x, y) {
+        let (px, py) = ((ox + (x - l) as f64 / k) as usize, (oy + (y - t) as f64 / k) as usize);
+        hit[py.min(89) * 200 + px.min(199)] += 1;
+    } } }
+    let cukup = (k * k * 0.22).max(1.0) as u32;
+    let mut bit = vec![0u8; 2250];
+    for (i, n) in hit.iter().enumerate() { if *n >= cukup { bit[i / 8] |= 0x80 >> (i % 8); } }
+    let buat = |n: &str, a: &[JsValue]| js_sys::Reflect::construct(global(n).unchecked_ref::<js_sys::Function>(), &a.iter().collect::<js_sys::Array>()).unwrap_or(JsValue::UNDEFINED);
+    let blob = buat("Blob", &[js_sys::Array::of1(&js_sys::Uint8Array::from(&bit[..])).into()]);
+    let arus = call(&call(&blob, "stream", &[]), "pipeThrough", &[buat("CompressionStream", &["deflate-raw".into()])]);
+    let Ok(buf) = tunggu(call(&buat("Response", &[arus]), "arrayBuffer", &[])).await else { return String::new() };
+    let s: String = js_sys::Uint8Array::new(&buf).to_vec().iter().map(|&v| v as char).collect();
+    let b64 = call(&js_sys::global(), "btoa", &[s.into()]).as_string().unwrap_or_default();
+    b64.replace('+', "-").replace('/', "_").replace('=', "")
 }
