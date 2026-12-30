@@ -215,3 +215,4 @@ body:has(.studio) .hero{display:none}
 .studio .bar-teks span{min-width:0;padding-right:8px}
 .studio .bar-teks div{pointer-events:none}.studio .bar-teks span{pointer-events:auto}
 .studio .bar-teks span{padding-right:4px;box-shadow:inset 3px 0 #fff8,inset -3px 0 #fff8}
+#tte input:not([type]),#tte [class^=q-]:not([type=file]){width:100%;box-sizing:border-box;margin-top:6px;padding:10px;border:1px solid #8886;border-radius:10px}
