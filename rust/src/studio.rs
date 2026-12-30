@@ -801,6 +801,7 @@ fn ubah(s: &S, t: JsValue, selesai: bool) {
 
 fn buat_editor(m: JsValue) -> S {
     let panel = el("div", &[("className", "studio".into()), ("innerHTML", HTML.into())], &[]);
+    crate::capcut::pasang(&panel);
     let audio = Reflect::construct(global("Audio").unchecked_ref::<Function>(), &Array::new()).unwrap_or(JsValue::UNDEFINED);
     let s: S = Rc::new(RefCell::new(St { diam: (0.0, 0.0), beat: Vec::new(), kilat: false, lapis: Vec::new(), sentuh: false, zoom: kanvas(640.0, 360.0), jam: 0.0, dt: 0.0, macet: 0, panel: panel.clone(), klip: Vec::new(), nomor: 0, penutup: "tidak".into(), t: 0.0, aktif: 0, pilih: 0, main: false,
         layar: q(&panel, ".layar canvas"), bersih: kanvas(640.0, 360.0), lalu: kanvas(640.0, 360.0), musik: audio }));

@@ -5,8 +5,8 @@ use std::{cell::{Cell, RefCell}, rc::Rc};
 use wasm_bindgen::{prelude::*, JsCast};
 use wasm_bindgen_futures::{future_to_promise, spawn_local};
 
-const DAFTAR: [(&str, &str, &str); 19] = [
-    ("studio","studio","Edit & Gabung Video"),
+const DAFTAR: [(&str, &str, &str); 20] = [
+    ("studio","studio","Edit & Gabung Video"),("studio","latar","Latar Foto & Pas Foto"),
     ("pdf","merge","Gabung jadi PDF"),("pdf","pdfzip","Kompres PDF"),("pdf","pdf2word","PDF ke Word"),("pdf","word2pdf","Word ke PDF"),
     ("pdf","pdf2excel","PDF ke Excel"),("pdf","text","PDF, Word, Excel, PPT ke TXT / MD"),("pdf","excel2pdf","Excel ke PDF"),("media","photo","Kompres foto"),("media","mp3","MP4 ke MP3"),
     ("media","joinmp3","Gabung MP3"),("media","joinmp4","Gabung MP4"),("media","zip","Jadikan Zip"),

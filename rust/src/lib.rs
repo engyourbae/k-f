@@ -4,6 +4,8 @@ mod warna;
 mod pindai;
 mod halaman;
 mod dom;
+mod capcut;
+mod latarfoto;
 mod db;
 mod riwayat;
 mod popup;
