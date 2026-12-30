@@ -1,11 +1,13 @@
 <!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tanda tangan elektronik</title>
 <style>body{font:16px system-ui,sans-serif;max-width:420px;margin:auto;padding:20px;background:#fff;color:#111}canvas{width:100%;border:2px solid #111;border-radius:12px;display:block}small{color:#555}</style>
-<h2>Tanda tangan elektronik</h2><canvas width="800" height="360"></canvas><p></p><small>Tidak tersertifikasi PSrE. Data ini berasal dari isi QR dan tidak diverifikasi server.</small>
+<h2>Tanda tangan elektronik</h2><canvas width="800" height="360"></canvas><p style="text-align:left"></p>
 <script>const q=new URLSearchParams(location.hash.slice(1)),x=document.querySelector('canvas').getContext('2d');
 (async()=>{const b=atob((q.get('s')||'').replace(/-/g,'+').replace(/_/g,'/'));if(!b)return;
 const d=new Uint8Array(await new Response(new Blob([Uint8Array.from(b,c=>c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
 const v=(i,j)=>i<0||j<0||i>199||j>89?0:d[(j*200+i)>>3]>>(7-(j*200+i)%8)&1,m=x.createImageData(800,360);
-for(let Y=0;Y<360;Y++)for(let X=0;X<800;X++){const u=(X+.5)/4-.5,w=(Y+.5)/4-.5,i=Math.floor(u),j=Math.floor(w),a=u-i,c=w-j,
-n=(v(i,j)*(1-a)+v(i+1,j)*a)*(1-c)+(v(i,j+1)*(1-a)+v(i+1,j+1)*a)*c;m.data[(Y*800+X)*4+3]=Math.max(0,Math.min(1,(n-.3)*5))*255}
+const B=t=>[(1-t)**3/6,(3*t**3-6*t*t+4)/6,(-3*t**3+3*t*t+3*t+1)/6,t**3/6];
+for(let Y=0;Y<360;Y++)for(let X=0;X<800;X++){const u=(X+.5)/4-.5,w=(Y+.5)/4-.5,i=Math.floor(u),j=Math.floor(w),p=B(u-i),r=B(w-j);let n=0;
+for(let c=0;c<4;c++)for(let e=0;e<4;e++)n+=v(i+e-1,j+c-1)*p[e]*r[c];
+m.data[(Y*800+X)*4+3]=Math.max(0,Math.min(1,(n-.28)*7))*255}
 x.putImageData(m,0,0)})();
 document.querySelector('p').innerText=['n','j','i','w'].map(k=>q.get(k)).filter(Boolean).join('\n')</script></html>
