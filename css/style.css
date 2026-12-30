@@ -216,3 +216,13 @@ body:has(.studio) .hero{display:none}
 .studio .bar-teks div{pointer-events:none}.studio .bar-teks span{pointer-events:auto}
 .studio .bar-teks span{padding-right:4px;box-shadow:inset 3px 0 #fff8,inset -3px 0 #fff8}
 #tte input:not([type]),#tte [class^=q-]:not([type=file]){width:100%;box-sizing:border-box;margin-top:6px;padding:10px;border:1px solid #8886;border-radius:10px}
+.studio .persen{display:inline-block;margin-left:8px;color:#5b4bd6;font-size:12px}
+.studio .bar-musik{position:relative;overflow:hidden;height:30px}
+.studio .bar-musik[hidden]{display:none}
+.studio .bar-musik span{position:absolute;top:1px;bottom:1px;box-sizing:border-box;overflow:hidden;white-space:nowrap;font-size:12px;line-height:28px;border-radius:8px;background:#d9622b;color:#fff;user-select:none;cursor:grab}
+.studio .bar-musik button{position:absolute;right:0;top:1px;width:30px;height:28px;padding:0;border:0;border-radius:8px;background:#b4462f;color:#fff}
+#qrbesar{width:96vw;max-width:900px;padding:14px;border:0;border-radius:24px;background:#fff;color:#16142b;text-align:center}
+#qrbesar::backdrop{background:#0b0a1ae6}
+#qrbesar img{width:100%}
+#qrbesar button{margin-top:8px;padding:10px 24px;border:0;border-radius:999px;background:#5b4bd6;color:#fff}
+#qrbesar{max-height:94vh}#qrbesar img{display:block;margin:0 auto}
