@@ -1,0 +1,17 @@
+.studio.capcut:has(.atas),.latarfoto{--ink:#eee;background:#141416;color:#eee}
+.capcut .atas,.latarfoto .atas{display:flex;align-items:center;gap:8px}
+.capcut .lapor,.latarfoto .lapor{flex:1;font-size:.8rem}
+.cc-ekspor{background:#00c8d7!important;color:#001!important;border:0!important;border-radius:8px!important;font-weight:700;margin-left:auto}
+.studio.capcut button,.latarfoto button,.latarfoto select{background:#222226;color:#eee;border:0;box-shadow:none;border-radius:8px}
+.studio.capcut .layar{background:#000;border-radius:0}
+.capcut .kendali{justify-content:center}.capcut .urung{justify-content:flex-end}
+.capcut .jalur{background:#141416}.capcut .cc-baris{display:block;width:100%;text-align:left;margin-top:4px;min-height:32px;font-size:.8rem}
+.capcut .alat-edit,.latarfoto .alat-edit{display:flex;overflow-x:auto;gap:2px;padding-bottom:4px}
+.capcut .alat-edit button,.latarfoto .alat-edit>*{flex:0 0 66px;display:flex;flex-direction:column;align-items:center;justify-content:center;background:none;min-height:54px;margin:0;font-size:.75rem}
+.studio.capcut:has(.atas) section{position:absolute;left:0;right:0;bottom:0;z-index:8;background:#1c1c1f;padding:44px 10px 16px;border-radius:14px 14px 0 0}
+.studio.capcut:not(.buka) section,.studio.capcut:not(.buka) .cc-tutup{display:none!important}
+.studio.capcut .cc-tutup{position:absolute;right:10px;bottom:calc(37vh - 38px);z-index:9;width:40px;background:none;font-size:1.3rem}
+.latarfoto{display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:14px}
+.lf-layar{display:grid;place-items:center;height:46vh;background:#000}.lf-layar canvas{max-width:100%;max-height:46vh;background:repeating-conic-gradient(#888 0 25%,#bbb 0 50%) 0/18px 18px}
+.lf-daftar,.lf-warna{display:flex;gap:8px;overflow-x:auto}.lf-daftar button{flex:0 0 36px;height:36px}.lf-daftar .on{outline:2px solid #00c8d7}
+.latarfoto .lf-warna>*{flex:0 0 36px;height:36px;border:2px solid #fff;border-radius:50%;padding:0}
