@@ -32,3 +32,10 @@
 .lf-layar{display:grid;place-items:center;height:46dvh;background:#000;color:#fff}.lf-layar canvas{max-width:100%;max-height:46dvh;background:repeating-conic-gradient(#888 0 25%,#bbb 0 50%) 0/18px 18px}
 .lf-daftar,.lf-warna{display:flex;gap:8px;overflow-x:auto}.lf-daftar button{flex:0 0 36px;height:36px}.lf-daftar .on{outline:2px solid #00a9b8}
 .latarfoto .lf-warna>*{flex:0 0 36px;height:36px;border:2px solid var(--fg);border-radius:50%;padding:0}
+.studio.capcut:has(.atas){top:0;bottom:0;height:auto;padding-bottom:calc(14px + env(safe-area-inset-bottom))}
+.studio.capcut .urung .cc-kunci{margin-right:auto}
+.studio.capcut .cc-maju{position:absolute;inset:0;z-index:20;display:grid;place-items:center;background:#000c}
+.studio.capcut .cc-maju[hidden]{display:none}
+.cc-maju>div{display:flex;flex-direction:column;gap:10px;align-items:center;width:min(280px,80%);padding:20px;border-radius:16px;background:var(--b1);color:var(--fg);text-align:center}
+.cc-maju b{font-size:2.4rem}.cc-maju progress{width:100%;accent-color:#00c8d7}
+.cc-maju button,.cc-unduh{min-height:36px;padding:6px 18px}.cc-unduh{color:var(--fg)}
