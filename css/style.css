@@ -226,3 +226,9 @@ body:has(.studio) .hero{display:none}
 #qrbesar img{width:100%}
 #qrbesar button{margin-top:8px;padding:10px 24px;border:0;border-radius:999px;background:#5b4bd6;color:#fff}
 #qrbesar{max-height:94vh}#qrbesar img{display:block;margin:0 auto}
+
+/* tidak ada baris yang terjepit: pratinjau yang mengalah */
+.studio:has(.atas)>*,.studio:has(.atas) .jalur{flex-shrink:0}
+.studio:has(.atas) .layar{flex:0 1 38svh;min-height:24svh}
+.studio:has(.atas) section{flex:1 1 0;min-height:24svh;max-height:none;overflow-y:auto}
+.studio .bar-teks span,.studio .bar-musik span{text-overflow:ellipsis}
