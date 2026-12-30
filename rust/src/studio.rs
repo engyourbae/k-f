@@ -1294,32 +1294,55 @@ fn pasang_usap(s: &S, panel: &JsValue) {
         set(&get(&bar, "style"), "touchAction", "pan-y");
         // (x awal, detik awal, sudah diusap)
         let usap = Rc::new(Cell::new((f64::NAN, 0.0, false)));
-        let (g, x, c) = (usap.clone(), s.clone(), bar.clone());
+        // tahan MP3: (waktu sentuh, waktu mulai lagu, sedang memindah)
+        let tahan = Rc::new(Cell::new((0.0, 0.0, false)));
+        let sekarang = || call(&get(&js_sys::global(), "performance"), "now", &[]).as_f64().unwrap_or(0.0);
+        // bar menyala saat tahanan cukup lama
+        let (g, c) = (usap.clone(), bar.clone());
+        let nyala = cb(move |_| { let (x0, _, sudah) = g.get(); if !x0.is_nan() && !sudah { call(&get(&c, "classList"), "add", &["angkat".into()]); } });
+        call(&bar, "addEventListener", &["contextmenu".into(), cb(|e| { call(&e, "preventDefault", &[]); })]);
+        let (g, x, c, h, p) = (usap.clone(), s.clone(), bar.clone(), tahan.clone(), panel.clone());
         call(&bar, "addEventListener", &["pointerdown".into(), cb(move |e| {
             if kelas == ".bar-teks" && str_(&get(&e, "target"), "tagName") == "SPAN" { return; }
             let Ok(st) = x.try_borrow() else { return };
             g.set((angka(&e, "clientX"), st.t, false));
             call(&c, "setPointerCapture", &[get(&e, "pointerId")]);
+            if kelas == ".bar-musik" {
+                h.set((sekarang(), num(&p, ".jeda"), false));
+                call(&js_sys::global(), "setTimeout", &[nyala.clone(), 320.into()]);
+            }
         })]);
-        let (g, x) = (usap.clone(), s.clone());
+        let (g, x, h, p) = (usap.clone(), s.clone(), tahan.clone(), panel.clone());
         call(&bar, "addEventListener", &["pointermove".into(), cb(move |e| {
             let (x0, t0, sudah) = g.get();
             let dx = angka(&e, "clientX") - x0;
             if x0.is_nan() || (!sudah && dx.abs() < 6.0) { return; }
             g.set((x0, t0, true));
+            let (turun, jeda, pindah) = h.get();
+            // ditahan dulu baru digeser = pindahkan lagu; langsung diusap = geser video
+            if kelas == ".bar-musik" && (pindah || (!sudah && sekarang() - turun >= 320.0)) {
+                h.set((turun, jeda, true));
+                let Ok(st) = x.try_borrow() else { return };
+                let i = q(&p, ".jeda");
+                set(&i, "step", "0.1");
+                set(&i, "max", st.total().max(15.0));
+                set(&i, "value", format!("{:.1}", (jeda + dx / PPS).clamp(0.0, (st.total() - 0.2).max(0.0))).as_str());
+                return;
+            }
             let Ok(mut st) = x.try_borrow_mut() else { return };
             if st.main { st.jeda(); }
             st.cari(t0 - dx / PPS);
             st.gambar_ulang();
         })]);
-        let (g, p) = (usap.clone(), panel.clone());
+        let (g, p, c) = (usap.clone(), panel.clone(), bar.clone());
         call(&bar, "addEventListener", &["pointerup".into(), cb(move |_| {
             let (x0, _, sudah) = g.replace((f64::NAN, 0.0, false));
+            call(&get(&c, "classList"), "remove", &["angkat".into()]);
             if x0.is_nan() || sudah || kelas != ".bar-musik" { return; }
             call(&q(&p, ".alat-edit [data-tab=musik]"), "click", &[]);
             call(&q(&p, "[data-p=musik] .hal-tab [data-val=\"1\"]"), "click", &[]);
         })]);
-        let g = usap.clone();
-        call(&bar, "addEventListener", &["pointercancel".into(), cb(move |_| g.set((f64::NAN, 0.0, false)))]);
+        let (g, c) = (usap.clone(), bar.clone());
+        call(&bar, "addEventListener", &["pointercancel".into(), cb(move |_| { g.set((f64::NAN, 0.0, false)); call(&get(&c, "classList"), "remove", &["angkat".into()]); })]);
     }
 }
