@@ -219,9 +219,18 @@ impl St {
             let kini_v = angka(&v, "currentTime");
             if (kini_v - self.diam.0).abs() < 0.001 { self.diam.1 += self.dt; } else { self.diam = (kini_v, 0.0); }
             if get(&v, "error").is_object() {
-                status("Format video ini tidak bisa diputar HP (coba MP4 H.264). Klip dilewati.");
+                // galat decoder sering hanya sementara: muat ulang dulu, klip tidak dilewati
                 self.diam.1 = 0.0;
-                if self.aktif + 1 < self.klip.len() { let t = self.awal(self.aktif + 1); self.cari(t); } else { self.jeda(); }
+                if GALAT.with(|g| g.replace(g.get() + 1)) < 4 {
+                    let di = angka(&v, "currentTime");
+                    call(&v, "load", &[]);
+                    set(&v, "currentTime", di);
+                    status("Memuat ulang video…");
+                } else {
+                    GALAT.with(|g| g.set(0));
+                    self.jeda();
+                    status("Video macet. Tekan putar untuk mencoba lagi.");
+                }
                 return;
             }
             if self.diam.1 > 1.5 {
@@ -258,8 +267,6 @@ impl St {
                     let lain = n.video != v && !foto(&n.file) && !get(&n.video, "seeking").is_truthy();
                     let diam = get(&n.video, "paused").is_truthy();
                     if lain && diam && (angka(&n.video, "currentTime") - n.mulai).abs() > 0.05 { set(&n.video, "currentTime", n.mulai); }
-                    // panaskan klip berikutnya sesaat sebelum pindah
-                    if lain && diam && awal + k.len() - self.t < 0.2 { set(&n.video, "muted", true); mainkan(&n.video); }
                 }
             }
             }
@@ -276,6 +283,7 @@ impl St {
         }
         let (total, awal) = (self.total(), self.awal(i));
         let keluar = self.keluar(i);
+        if self.pilih != self.aktif && self.aktif < self.klip.len() { self.pilih = self.aktif; self.gambar_ulang(); }
         let k = &self.klip[i];
         if foto(&k.file) || (!get(&k.video, "seeking").is_truthy() && angka(&k.video, "readyState") >= 2.0) { muat(&self.bersih, &k.video); }
         let (lokal, durasi) = ((self.t - awal).clamp(0.0, k.len()), num(&self.panel, ".durasi"));
@@ -284,13 +292,13 @@ impl St {
         if !self.main { for x in &mut teks { x.animasi = "tidak".into(); x.keluar_anim = "tidak".into(); x.loop_anim = "tidak".into(); } }
         let zoom = zoom_di(&k.kunci, k.dasar, k.mulai + lokal * k.laju);
         perbesar(&konteks2d(&self.zoom), &self.bersih, angka(&self.zoom, "width"), angka(&self.zoom, "height"), zoom);
-        if self.main && !k.kunci.is_empty() {
+        if !k.kunci.is_empty() {
             for (s, v) in [(".zoom", zoom.0), (".zx", zoom.1 * 100.0), (".zy", zoom.2 * 100.0)] { set(&q(&self.panel, s), "value", v); }
         }
         // ikuti titik kunci hanya saat waktu berubah, supaya overlay tetap bisa diseret
         if (WAKTU.with(|w| w.replace(self.t)) - self.t).abs() > 0.001 {
             let t = self.t;
-            for l in &mut self.lapis { if let Some(p) = crate::overlay::posisi(&l.k.file, t - l.di) { (l.x, l.y, l.skala) = p; } }
+            for l in &mut self.lapis { if let Some(p) = crate::overlay::posisi(&l.k.file, t - l.di + l.k.mulai) { (l.x, l.y, l.skala) = p; } }
         }
         for l in &self.lapis {
             let (v, lewat) = (&l.k.video, self.t - l.di);
@@ -588,6 +596,8 @@ fn aksi(s: &S, m: &JsValue, b: JsValue) {
     let panel = s.borrow().panel.clone();
     if !tab.is_empty() { return buka_tab(&panel, &tab); }
     let a = str_(&data, "a");
+    if (a == "belah" || a == "hapus") && balok_aksi(s, &panel, a == "belah") { return; }
+    if a == "pilih" { crate::balok::PILIH.with(|p| p.set((0, 0, 0.0))); }
     if a == "kunci" || a.starts_with("ov-") { return ov_aksi(s, &panel, &a); }
     let i: usize = str_(&data, "i").parse().unwrap_or(0);
     match a.as_str() {
@@ -879,6 +889,8 @@ fn buat_editor(m: JsValue) -> S {
     pasang_geser(&s, &panel);
     pasang_lapis(&s, &panel);
     pasang_ov(&s, &panel);
+    crate::gerak::pasang(&panel);
+    pasang_balok(&s, &panel);
     pasang_usap(&s, &panel);
     RIWAYAT.with(|r| *r.borrow_mut() = (Vec::new(), 0));
     // rekam sesaat setelah setiap ketukan, supaya tiap langkah bisa di-undo
@@ -1063,17 +1075,26 @@ fn pasang_geser(s: &S, panel: &JsValue) {
         let (cx, r) = (angka(&e, "clientX"), kotak(&t));
         // 2 = tepi kiri, 3 = tepi kanan, 4 = pindah
         let tepi = (angka(&r, "width") / 3.0).min(20.0);
-        let mode = if cx > angka(&r, "right") - tepi { 3 } else if cx < angka(&r, "left") + tepi { 2 } else { 4 };
+        let mode = if cx > angka(&r, "right") - tepi { 3 } else if cx < angka(&r, "left") + tepi { 2 } else { 6 };
         let (a, z) = (num(&b, ".mulai"), num(&b, ".selesai"));
         g.set((n, mode, cx, a, if z > a { z } else { st.total() }));
+        TEKAN.with(|k| k.set((sekarang(), st.t, false)));
         drop(st);
-        buka_teks(&p, n);
         call(&c, "setPointerCapture", &[get(&e, "pointerId")]);
     }));
     let (p, c, g, x) = (panel.clone(), bar.clone(), pegang.clone(), s.clone());
     set(&bar, "onpointermove", cb(move |e| {
         let (n, mode, x0, a, z) = g.get();
         if mode < 2 { return; }
+        let (turun, t0, geser) = TEKAN.with(Cell::get);
+        if !geser && (angka(&e, "clientX") - x0).abs() < 6.0 { return; }
+        TEKAN.with(|k| k.set((turun, t0, true)));
+        // ujung yang ditahan dulu = pindahkan seluruh teks
+        let mode = if !geser && mode < 4 && sekarang() - turun >= 350.0 { g.set((n, 4, x0, a, z)); 4 } else { mode };
+        if mode == 6 {
+            if let Ok(mut st) = x.try_borrow_mut() { let t = (t0 - (angka(&e, "clientX") - x0) / PPS).clamp(0.0, st.total()); st.cari(t); }
+            return;
+        }
         let Some(b) = semua(&p, ".blok-teks").get(n).cloned() else { return };
         let Ok(st) = x.try_borrow() else { return };
         let total = st.total();
@@ -1372,14 +1393,40 @@ thread_local!(static WAKTU: Cell<f64> = Cell::new(-1.0));
 fn ov_aktif(st: &St) -> Option<usize> { st.lapis.iter().rposition(|l| st.t >= l.di && st.t < l.di + l.k.len()) }
 
 fn ov_aksi(s: &S, panel: &JsValue, a: &str) {
+    if a == "kunci" {
+        let k = get(panel, "classList");
+        let nyala = ["gerak", "gerak-ov"].iter().any(|c| call(&k, "contains", &[(*c).into()]).is_truthy());
+        if nyala { for c in ["gerak", "gerak-ov"] { call(&k, "remove", &[c.into()]); } return status("Titik kunci mati."); }
+    }
     if a == "ov-tutup" { set(&q(panel, ".cc-maju"), "hidden", true); return; }
     let Ok(mut st) = s.try_borrow_mut() else { return };
     let Some(n) = ov_aktif(&st) else {
-        drop(st);
-        if a == "kunci" { call(&q(panel, "[data-a=titik]"), "click", &[]); } else { status("Geser garis waktu ke overlay dulu."); }
+        if a == "kunci" {
+            if st.klip.is_empty() { return status("Tambah video dulu."); }
+            // samakan slider dengan zoom yang sedang tampil
+            let i = st.aktif.min(st.klip.len() - 1);
+            let k = &st.klip[i];
+            let z = zoom_di(&k.kunci, k.dasar, k.mulai + (st.t - st.awal(i)) * k.laju);
+            for (s, v) in [(".zoom", z.0), (".zx", z.1 * 100.0), (".zy", z.2 * 100.0)] { set(&q(panel, s), "value", v); }
+            drop(st);
+            // klik ditunda: memanggil penangan klik dari dalam dirinya sendiri gagal tanpa pesan
+            let p = panel.clone();
+            call(&js_sys::global(), "setTimeout", &[cb(move |_| {
+                call(&q(&p, "[data-a=titik]"), "click", &[]);
+                let kelas = get(&p, "classList");
+                call(&kelas, "remove", &["gerak-ov".into()]);
+                call(&kelas, "add", &["gerak".into()]);
+                status("Titik tersimpan. Geser waktu, lalu cubit atau geser video.");
+            }), 0.into()]);
+        } else { status("Geser garis waktu ke overlay dulu."); }
         return;
     };
     st.jeda();
+    if a == "kunci" || a == "ov-simpan" {
+        let kelas = get(panel, "classList");
+        call(&kelas, "remove", &["gerak".into()]);
+        call(&kelas, "add", &["gerak-ov".into()]);
+    }
     if a == "ov-hapus" {
         let l = st.lapis.remove(n);
         call(&l.k.video, "pause", &[]);
@@ -1387,9 +1434,9 @@ fn ov_aksi(s: &S, panel: &JsValue, a: &str) {
     } else {
         let (t, l) = (st.t, &st.lapis[n]);
         let mut atur = crate::overlay::baca(&l.k.file);
-        let lokal = t - l.di;
+        let lokal = t - l.di + l.k.mulai;
         atur.titik.retain(|k| a != "ov-gerak" && (k[0] - lokal).abs() > 0.1);
-        if a == "kunci" {
+        if a == "kunci" || a == "ov-simpan" {
             atur.titik.push([lokal, l.x, l.y, l.skala]);
             atur.titik.sort_by(|a, b| a[0].total_cmp(&b[0]));
             status(&format!("Titik {} tersimpan. Geser waktu, pindahkan, tekan lagi.", atur.titik.len()));
@@ -1449,3 +1496,91 @@ fn pasang_ov(s: &S, panel: &JsValue) {
         st.gambar_ulang();
     })]);
 }
+
+thread_local!(static GALAT: Cell<u8> = Cell::new(0));
+
+thread_local!(
+    static TEKAN: Cell<(f64, f64, bool)> = Cell::new((0.0, 0.0, false));
+    static KETUK: Cell<(f64, usize)> = Cell::new((0.0, usize::MAX));
+);
+/// Potong atau hapus balok terpilih; false bila tidak ada yang dipilih
+fn balok_aksi(s: &S, panel: &JsValue, potong: bool) -> bool {
+    use crate::balok::{self, PILIH};
+    let (jenis, n, a) = PILIH.with(Cell::get);
+    if jenis == 0 { return false; }
+    if jenis == 1 {
+        let Some(b) = semua(panel, ".blok-teks").get(n).cloned() else { return false };
+        if potong { potong_teks(s, &b); } else { call(&q(&b, "[data-a=t-hapus]"), "remove", &[]); call(&b, "remove", &[]); PILIH.with(|p| p.set((0, 0, 0.0))); s.borrow_mut().gambar_ulang(); }
+        return true;
+    }
+    let Ok(mut st) = s.try_borrow_mut() else { return true };
+    st.jeda();
+    let t = st.t;
+    if jenis == 2 {
+        if potong { balok::potong((t - num(panel, ".jeda")).max(0.0)); } else { balok::buang(a); }
+    } else {
+        if n >= st.lapis.len() { return false; }
+        if potong {
+            let l = &st.lapis[n];
+            let lokal = t - l.di;
+            if lokal < 0.2 || lokal > l.k.len() - 0.2 { status("Geser garis waktu ke dalam overlay, lalu potong."); return true; }
+            let (file, dur, awal, akhir, x, y, skala) = (l.k.file.clone(), l.k.dur, l.k.mulai, l.k.selesai, l.x, l.y, l.skala);
+            let alamat = url("createObjectURL", &file).as_string().unwrap_or_default();
+            let mut k = klip_baru(&mut st, file, alamat);
+            let belah = awal + lokal * st.lapis[n].k.laju;
+            (k.dur, k.mulai, k.selesai, k.laju) = (dur, belah, akhir, st.lapis[n].k.laju);
+            st.lapis[n].k.selesai = belah;
+            st.lapis.insert(n + 1, Lapis { k, di: t, x, y, skala });
+        } else {
+            let l = st.lapis.remove(n);
+            call(&l.k.video, "pause", &[]);
+            PILIH.with(|p| p.set((0, 0, 0.0)));
+        }
+        call(&q(panel, ".bar-lapis"), "replaceChildren", &[]);
+    }
+    st.gambar_ulang();
+    true
+}
+
+fn pasang_balok(s: &S, panel: &JsValue) {
+    let (x, p) = (s.clone(), panel.clone());
+    // ketuk balok: pilih dan lompat ke awalnya; ketuk teks dua kali: edit
+    call(panel, "addEventListener", &["pointerup".into(), cb(move |e| {
+        use crate::balok::{awal_potongan, PILIH};
+        let sasaran = get(&e, "target");
+        if str_(&sasaran, "tagName") != "SPAN" { return; }
+        let dalam = |s: &str| call(&sasaran, "closest", &[s.into()]).is_object();
+        let nomor: usize = str_(&get(&sasaran, "dataset"), "n").parse().unwrap_or(0);
+        let tujuan;
+        if dalam(".bar-teks") {
+            if TEKAN.with(Cell::get).2 { return; }
+            let Some(b) = semua(&p, ".blok-teks").get(nomor).cloned() else { return };
+            PILIH.with(|c| c.set((1, nomor, 0.0)));
+            let (lalu, siapa) = KETUK.with(|k| k.replace((sekarang(), nomor)));
+            if siapa == nomor && sekarang() - lalu < 400.0 {
+                buka_teks(&p, nomor);
+                call(&get(&p, "classList"), "add", &["buka".into()]);
+            }
+            tujuan = num(&b, ".mulai");
+        } else if dalam(".bar-musik") {
+            let jeda = num(&p, ".jeda");
+            let r = call(&sasaran, "getBoundingClientRect", &[]);
+            let a = awal_potongan(((angka(&e, "clientX") - angka(&r, "left")) / PPS).max(0.0));
+            PILIH.with(|c| c.set((2, 0, a)));
+            tujuan = jeda + a;
+        } else if dalam(".bar-lapis") {
+            PILIH.with(|c| c.set((3, nomor, 0.0)));
+            let Ok(st) = x.try_borrow() else { return };
+            let Some(l) = st.lapis.get(nomor) else { return };
+            tujuan = l.di;
+        } else { return; }
+        if let Ok(mut st) = x.try_borrow_mut() { st.jeda(); let t = (tujuan + 0.01).min(st.total()); st.cari(t); st.gambar_ulang(); };
+    })]);
+    let p = panel.clone();
+    call(&js_sys::global(), "setInterval", &[cb(move |_| {
+        let lagu = get(&q(&p, ".file-musik"), "berkas");
+        if lagu.is_object() { crate::balok::muat(&str_(&lagu, "name")); }
+        crate::balok::tandai(&p, PPS);
+    }), 200.into()]);
+}
+fn sekarang() -> f64 { js_sys::Date::now() }

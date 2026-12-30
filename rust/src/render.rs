@@ -140,6 +140,7 @@ pub fn gain_klip(masuk: &str, keluar: &str, durasi: f64, t: f64, len: f64) -> f6
 
 /// Volume musik pada detik t; mulai/akhir = rentang musik di video
 pub fn gain_musik(mu: &Musik, t: f64, mulai: f64, akhir: f64) -> f64 {
+    if crate::balok::bisu(t - mulai) { return 0.0; }
     let masuk = if mu.masuk > 0.0 { halus((t - mulai) / mu.masuk) } else { 1.0 };
     let keluar = if mu.keluar > 0.0 { halus((akhir - t) / mu.keluar) } else { 1.0 };
     mu.volume * masuk * keluar
@@ -340,7 +341,7 @@ pub async fn render(p: &Proyek, m: &JsValue, say: impl Fn(&str), batal: Rc<Cell<
                 let lewat = global_t - l.di;
                 if lewat < 0.0 || lewat >= l.selesai - l.mulai { continue; }
                 let src = if pic.is_object() { pic.clone() } else { get(&panggil(sink, "getCanvas", &[(awal + l.mulai + lewat).into()]).await?, "canvas") };
-                if src.is_object() { crate::overlay::lukis(&zx, &src, &l.file, w, h, crate::overlay::posisi(&l.file, lewat).unwrap_or((l.x, l.y, l.skala))); }
+                if src.is_object() { crate::overlay::lukis(&zx, &src, &l.file, w, h, crate::overlay::posisi(&l.file, lewat + l.mulai).unwrap_or((l.x, l.y, l.skala))); }
             }
             hentak(&zx, &besar, w, h, global_t, &p.beat, p.kilat);
             lukis(&x, &besar, &lalu, w, h, &Adegan { masuk: &b.masuk, keluar: &b.keluar, ada_lalu: bi > 0, t: i as f64 / fps, len: clip.n as f64 / fps,
