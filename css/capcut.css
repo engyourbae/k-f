@@ -39,3 +39,9 @@
 .cc-maju>div{display:flex;flex-direction:column;gap:10px;align-items:center;width:min(280px,80%);padding:20px;border-radius:16px;background:var(--b1);color:var(--fg);text-align:center}
 .cc-maju b{font-size:2.4rem}.cc-maju progress{width:100%;accent-color:#00c8d7}
 .cc-maju button,.cc-unduh{min-height:36px;padding:6px 18px}.cc-unduh{color:var(--fg)}
+.latarfoto .atas{flex-wrap:wrap}.latarfoto .atas .lapor{order:9;flex:1 0 100%;overflow-wrap:anywhere}.latarfoto .atas b{white-space:nowrap;margin-right:auto}
+.roda{position:fixed;inset:0;z-index:99;display:grid;place-items:center;background:#000a}
+.roda>div{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:min(300px,86vw);max-height:94dvh;overflow:auto;padding:18px;border-radius:20px;background:var(--card,#fff);color:var(--ink,#161616);justify-items:stretch}
+.roda b,.roda .bidang,.roda label,.roda output{grid-column:1/-1}.roda .bidang{position:relative;width:min(240px,100%,44dvh);aspect-ratio:1;justify-self:center;touch-action:none}
+.roda canvas{width:100%;height:100%;border-radius:50%}.roda i{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px;border:3px solid #fff;border-radius:50%;box-shadow:0 0 0 2px #000;pointer-events:none}
+.roda output{height:28px;border-radius:8px;border:2px solid currentColor}.roda input[type=range]{width:100%}
