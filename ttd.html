@@ -1,0 +1,6 @@
+<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tanda tangan elektronik</title>
+<style>body{font:16px system-ui,sans-serif;max-width:420px;margin:auto;padding:20px;background:#fff;color:#111}canvas{width:100%;border:2px solid #111;border-radius:12px;image-rendering:pixelated}small{color:#555}</style>
+<h2>Tanda tangan elektronik</h2><canvas width="80" height="36"></canvas><p></p><small>Tidak tersertifikasi PSrE. Data ini berasal dari isi QR dan tidak diverifikasi server.</small>
+<script>const q=new URLSearchParams(location.hash.slice(1)),x=document.querySelector('canvas').getContext('2d');
+try{const b=atob(q.get('g')||'');for(let i=0;i<b.length*8;i++)if(b.charCodeAt(i>>3)>>(7-i%8)&1)x.fillRect(i%80,i/80|0,1,1)}catch{}
+document.querySelector('p').innerText=['n','j','i','w'].map(k=>q.get(k)).filter(Boolean).join('\n')</script></html>
