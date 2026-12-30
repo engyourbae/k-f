@@ -32,7 +32,7 @@ const HTML: &str = r##"
 <div class="atas"><button type="button" data-a="tutup"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg> Tutup</button><span class="lapor" aria-live="polite"></span></div>
 <div class="layar"><canvas width="640" height="360"></canvas><p class="kosong">Tambahkan video atau foto untuk mulai mengedit</p></div>
 <div class="kendali"><button type="button" data-a="putar" class="putar" aria-label="Putar atau jeda"><svg class="i"><use href="#play"/></svg></button><input type="range" class="geser" min="0" max="0" step="0.05" value="0" aria-label="Posisi video"><span class="waktu">0:00 / 0:00</span><label class="tambah" aria-label="Tambah video atau foto"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg><input type="file" class="file-video" accept="video/*,image/*" multiple hidden></label></div>
-<div class="jalur"><div class="timeline"></div><div class="bar-teks"></div></div>
+<div class="jalur"><div class="timeline"></div><div class="bar-teks"></div><div class="bar-musik" hidden><span></span><button type="button" data-a="m-hapus" aria-label="Hapus MP3"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div>
 <div class="urung"><button type="button" data-a="urung"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7L4 12l5 5M4 12h10a6 6 0 0 1 6 6"/></svg> Undo</button><button type="button" data-a="ulang-lagi"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 7l5 5-5 5M20 12H10a6 6 0 0 0-6 6"/></svg> Redo</button></div>
 <div class="bar-lapis"></div>
 
@@ -150,7 +150,7 @@ impl St {
         let file = get(&q(&self.panel, ".file-musik"), "berkas");
         file.is_object().then(|| Musik {
             file, volume: num(&self.panel, ".vol-musik") / 100.0, jeda: num(&self.panel, ".jeda"),
-            masuk: num(&self.panel, ".fade-masuk"), keluar: num(&self.panel, ".fade-keluar"), ulang: cek(&self.panel, ".ulang"),
+            masuk: num(&self.panel, ".fade-masuk"), keluar: num(&self.panel, ".fade-keluar"), ulang: cek(&self.panel, ".ulang"), geser: str_(&q(&self.panel, ".file-musik"), "geser").parse().unwrap_or(0.0),
         })
     }
     fn ukur(&self) {
@@ -319,9 +319,9 @@ impl St {
         set(&k.video, "volume", (suara * k.vol).clamp(0.0, 1.0));
         if let (true, Some(mu)) = (self.main, self.musik_atur()) {
             let panjang = angka(&self.musik, "duration");
-            let akhir = if mu.ulang || !panjang.is_finite() { total } else { total.min(mu.jeda + panjang) };
+            let akhir = if mu.ulang || !panjang.is_finite() { total } else { total.min(mu.jeda + panjang - mu.geser) };
             if self.t >= mu.jeda && self.t < akhir && panjang > 0.0 {
-                let posisi = (self.t - mu.jeda) % panjang;
+                let posisi = (self.t - mu.jeda + mu.geser) % panjang;
                 if (angka(&self.musik, "currentTime") - posisi).abs() > 0.35 { set(&self.musik, "currentTime", posisi); }
                 set(&self.musik, "volume", gain_musik(&mu, self.t, mu.jeda, akhir).clamp(0.0, 1.0));
                 if get(&self.musik, "paused").is_truthy() { mainkan(&self.musik); }
@@ -352,6 +352,26 @@ impl St {
             set(&get(&sp, "style"), "cssText", format!("left:calc(50% + {kiri}px);width:{lebar}px;padding-left:{}px", geser + 8.0).as_str());
         }
         set(&get(&bar, "style"), "height", format!("{}px", ujung.len() * 30).as_str());
+        let jalur = q(&self.panel, ".bar-musik");
+        let lagu = get(&q(&self.panel, ".file-musik"), "berkas");
+        set(&jalur, "hidden", !lagu.is_object());
+        if lagu.is_object() {
+            let jeda = num(&self.panel, ".jeda");
+            let sp = q(&jalur, "span");
+            set(&sp, "textContent", format!("MP3 · {} · {jeda:.1}s", str_(&lagu, "name")).as_str());
+            let kiri = (jeda - self.t) * PPS;
+            let lebar = ((total - jeda) * PPS).max(40.0);
+            let tengah = angka(&call(&jalur, "getBoundingClientRect", &[]), "width") / 2.0;
+            set(&get(&sp, "style"), "cssText", format!("left:calc(50% + {kiri}px);width:{lebar}px;padding-left:{}px", (-(tengah + kiri)).max(0.0) + 8.0).as_str());
+        }
+        for i in semua(&self.panel, ".zx, .zy, .posisi") {
+            let mut b = get(&i, "previousElementSibling");
+            if str_(&b, "className") != "persen" {
+                call(&i, "insertAdjacentHTML", &["beforebegin".into(), r#"<b class="persen"></b>"#.into()]);
+                b = get(&i, "previousElementSibling");
+            }
+            set(&b, "textContent", format!("{}% (awal {}%)", str_(&i, "value"), str_(&i, "defaultValue")).as_str());
+        }
         // posisi di timeline
         set(&q(&self.panel, ".geser"), "value", self.t);
         set(&q(&self.panel, ".waktu"), "textContent", format!("{} / {}", jam(self.t), jam(total)).as_str());
@@ -703,6 +723,7 @@ fn aksi(s: &S, m: &JsValue, b: JsValue) {
 
 fn pasang_musik(st: &St, file: JsValue) {
     let input = q(&st.panel, ".file-musik");
+    set(&input, "geser", "0");
     let nama = get(&file, "name").as_string();
     call(&st.musik, "pause", &[]);
     let lama = str_(&st.musik, "src");
@@ -842,6 +863,25 @@ fn buat_editor(m: JsValue) -> S {
     call(&js_sys::global(), "requestAnimationFrame", &[f]);
     pasang_geser(&s, &panel);
     pasang_lapis(&s, &panel);
+    let jalur = q(&panel, ".bar-musik");
+    set(&get(&jalur, "style"), "touchAction", "none");
+    let awal = Rc::new(Cell::new((f64::NAN, 0.0)));
+    let (a, p, c) = (awal.clone(), panel.clone(), jalur.clone());
+    set(&jalur, "onpointerdown", cb(move |e| {
+        if str_(&get(&e, "target"), "tagName") != "SPAN" { return; }
+        a.set((angka(&e, "clientX"), num(&p, ".jeda")));
+        call(&c, "setPointerCapture", &[get(&e, "pointerId")]);
+    }));
+    let (a, p) = (awal.clone(), panel.clone());
+    set(&jalur, "onpointermove", cb(move |e| {
+        let (x, jeda) = a.get();
+        if x.is_nan() { return; }
+        let i = q(&p, ".jeda");
+        set(&i, "step", "0.1");
+        set(&i, "max", "600");
+        set(&i, "value", format!("{:.1}", (jeda + (angka(&e, "clientX") - x) / PPS).max(0.0)).as_str());
+    }));
+    for ev in ["onpointerup", "onpointercancel"] { let a = awal.clone(); set(&jalur, ev, cb(move |_| a.set((f64::NAN, 0.0)))); }
     RIWAYAT.with(|r| *r.borrow_mut() = (Vec::new(), 0));
     // rekam sesaat setelah setiap ketukan, supaya tiap langkah bisa di-undo
     let y = s.clone();
@@ -901,7 +941,7 @@ fn simpan_draf(s: &S) {
     let musik = get(&q(&st.panel, ".file-musik"), "berkas");
     let lapis: Array = st.lapis.iter().map(|l| obj(&[("file", l.k.file.clone()), ("nama", get(&l.k.file, "name")), ("v", larik(&[l.k.mulai, l.k.selesai, l.di, l.x, l.y, l.skala]))])).collect();
     let data = obj(&[("beat", larik(&st.beat)), ("kilat", st.kilat.into()), ("lapis", lapis.into()), ("klip", klip.into()), ("teks", teks.into()), ("panel", panel.into()), ("penutup", penutup.as_str().into()),
-        ("rasio", rasio.as_str().into()), ("bingkai", cek(&st.panel, ".bingkai").into()), ("musik", musik.clone()), ("namaMusik", get(&musik, "name"))]);
+        ("rasio", rasio.as_str().into()), ("bingkai", cek(&st.panel, ".bingkai").into()), ("musik", musik.clone()), ("namaMusik", get(&musik, "name")), ("musikGeser", get(&q(&st.panel, ".file-musik"), "geser"))]);
     let tanda = js_sys::JSON::stringify(&data).map(String::from).unwrap_or_default();
     if TERAKHIR.with(|t| t.replace(tanda.clone())) == tanda { return; }
     call(&js_sys::global(), "drafSimpan", &[if st.klip.is_empty() { JsValue::NULL } else { data }]);
@@ -947,7 +987,11 @@ async fn pulihkan(s: &S) {
             st.lapis.push(Lapis { k, di: n(2), x: n(3), y: n(4), skala: n(5) });
         }
         let musik = get(&d, "musik");
-        if musik.is_object() { pasang_musik(&st, musik); }
+        if musik.is_object() {
+            pasang_musik(&st, musik);
+            let g = get(&d, "musikGeser");
+            if g.is_string() { set(&q(&panel, ".file-musik"), "geser", g); }
+        }
     }
     pasang_teks(&panel, &larik_aman(&get(&d, "teks")));
     let p = larik_aman(&get(&d, "panel"));
@@ -1230,20 +1274,32 @@ fn tempo_kunci(s: &S, laju: f64) {
     st.gambar_ulang();
 }
 fn ambil_mp3(s: &S) {
-    let file = { let st = s.borrow(); st.klip.get(st.pilih).map(|k| k.file.clone()) };
-    let Some(file) = file else { return status("Tambahkan video dulu.") };
-    status("Mengambil suara…");
+    let data = { let st = s.borrow(); st.klip.get(st.pilih).map(|k| (k.id, k.file.clone(), st.awal(st.pilih), k.mulai)) };
+    let Some((id, file, awal, mulai)) = data else { return status("Tambahkan video dulu.") };
+    status("Memisahkan suara…");
+    let s = s.clone();
     spawn_local(async move {
         let impor: js_sys::Function = get(&js_sys::global(), "kImpor").unchecked_into();
         let say: js_sys::Function = cb(|_| {}).unchecked_into();
-        match crate::media::buat_mp3(Array::of1(&file), say, None, impor).await {
-            Ok(hasil) => {
-                let x = Array::from(&hasil).get(0);
-                let alamat = call(&get(&js_sys::global(), "URL"), "createObjectURL", &[get(&x, "blob")]);
-                call(&el("a", &[("href", alamat), ("download", get(&x, "name"))], &[]), "click", &[]);
-                status("MP3 diunduh. Tambahkan lewat menu Musik bila perlu.");
-            }
-            Err(_) => status("Gagal: klip ini mungkin tidak punya suara."),
-        }
+        let Ok(hasil) = crate::media::buat_mp3(Array::of1(&file), say, None, impor).await else { return status("Gagal: klip ini mungkin tidak punya suara.") };
+        let x = Array::from(&hasil).get(0);
+        let opsi = obj(&[("type", "audio/mpeg".into())]);
+        let mp3: JsValue = web_file(&get(&x, "blob"), &get(&x, "name"), &opsi);
+        let mut st = s.borrow_mut();
+        pasang_musik(&st, mp3);
+        set(&q(&st.panel, ".file-musik"), "geser", format!("{mulai}").as_str());
+        let jeda = q(&st.panel, ".jeda");
+        set(&jeda, "max", st.total().max(15.0));
+        set(&jeda, "step", "0.1");
+        set(&jeda, "value", format!("{awal:.1}").as_str());
+        set(&q(&st.panel, ".ulang"), "checked", false);
+        set(&q(&st.panel, ".vol-musik"), "value", 100);
+        if let Some(k) = st.klip.iter_mut().find(|k| k.id == id) { k.vol = 0.0; }
+        st.gambar_ulang();
+        status("Suara dipisah ke jalur MP3, klip asli dibisukan.");
     });
+}
+fn web_file(blob: &JsValue, nama: &JsValue, opsi: &JsValue) -> JsValue {
+    let kelas: js_sys::Function = get(&js_sys::global(), "File").unchecked_into();
+    js_sys::Reflect::construct(&kelas, &Array::of3(&Array::of1(blob), nama, opsi)).unwrap_or(JsValue::UNDEFINED)
 }

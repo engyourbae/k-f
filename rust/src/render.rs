@@ -67,7 +67,7 @@ pub fn hentak(x: &JsValue, c: &JsValue, w: f64, h: f64, t: f64, beat: &[f64], ki
         gambar(x, c, -(w * s - w) / 2.0, -(h * s - h) / 2.0, w * s, h * s);
     }
 }
-pub struct Musik { pub file: JsValue, pub volume: f64, pub jeda: f64, pub masuk: f64, pub keluar: f64, pub ulang: bool }
+pub struct Musik { pub file: JsValue, pub volume: f64, pub jeda: f64, pub masuk: f64, pub keluar: f64, pub ulang: bool, pub geser: f64 }
 pub struct Proyek { pub beat: Vec<f64>, pub kilat: bool, pub lapis: Vec<Lapis>, pub bagian: Vec<Bagian>, pub teks: Vec<Teks>, pub musik: Option<Musik>, pub suara_video: f64, pub durasi: f64, pub bingkai: bool, pub sisi: f64, pub fps: f64, pub rasio: f64 }
 
 async fn janji(v: JsValue) -> Result<JsValue, JsValue> { JsFuture::from(Promise::resolve(&v)).await }
@@ -268,7 +268,7 @@ pub async fn render(p: &Proyek, m: &JsValue, say: impl Fn(&str), batal: Rc<Cell<
         for i in mulai..akhir {
             if ln == 0 { break; }
             let g = gain_musik(mu, i as f64 / RATE, mulai as f64 / RATE, akhir as f64 / RATE) as f32;
-            for ch in 0..2 { mix[ch][i] += src[ch][(i - mulai) % ln] * g; }
+            for ch in 0..2 { mix[ch][i] += src[ch][(i - mulai + (mu.geser * RATE) as usize) % ln] * g; }
         }
     }
     for c in &mut mix { for v in c.iter_mut() { *v = v.clamp(-1.0, 1.0); } }

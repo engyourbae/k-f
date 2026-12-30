@@ -74,7 +74,9 @@ fn lukis_qr(c: &JsValue, nama: &str, jab: &str, ins: &str, logo: Option<JsValue>
         let (s, o) = (lebar * 0.22, 20.0 + lebar * 0.39);
         set(&x, "fillStyle", "#fff");
         kotak(o - 6.0, o - 6.0, s + 12.0);
-        call(&x, "drawImage", &[l, o.into(), o.into(), s.into(), s.into()]);
+        let n = |k: &str| get(&l, k).as_f64().unwrap_or(0.0);
+        let m = n("width").min(n("height"));
+        call(&x, "drawImage", &[l.clone(), ((n("width") - m) / 2.0).into(), ((n("height") - m) / 2.0).into(), m.into(), m.into(), o.into(), o.into(), s.into(), s.into()]);
     }
     set(&x, "fillStyle", "#111");
     for (teks, y, f) in [("Ditandatangani secara elektronik oleh:", 80.0, "26px"), (nama, 135.0, "bold 40px"), (jab, 185.0, "30px"), (ins, 230.0, "30px"), (waktu.as_str(), 280.0, "24px"), ("Tanda tangan QR · tidak tersertifikasi PSrE", 320.0, "20px")] {
@@ -91,7 +93,7 @@ pub fn buka_tte() {
 <div class="grid2"><button type="button" data-a="undo">Undo</button><button type="button" data-a="redo">Redo</button></div>
 <label>Foto kertas<input type="file" accept="image/*" capture="environment"></label><label>Upload gambar<input type="file" accept="image/*"></label>
 <label><input type="checkbox" checked> Hapus background foto</label>
-<h3>Atau tanda tangan QR</h3><input class="q-nama" placeholder="Nama"><input class="q-jab" placeholder="Jabatan"><input class="q-ins" placeholder="Instansi"><label>Logo di tengah QR (kosongkan = polos)<input class="q-logo" type="file" accept="image/*"></label><button type="button" data-a="qr">Buat QR</button>
+<h3>Atau tanda tangan QR</h3><input class="q-nama" placeholder="Nama"><input class="q-jab" placeholder="Jabatan"><input class="q-ins" placeholder="Instansi"><label>Logo di tengah QR (kosongkan = polos)<input class="q-logo" type="file" accept="image/*"></label><button type="button" data-a="qr">Buat QR</button><button type="button" data-a="lihat">Lihat besar</button>
 <p class="note">Gambar tanda tangan, bukan TTE tersertifikasi PSrE.</p>
 <div class="grid2"><button type="button" data-a="bersih">Bersihkan</button><button type="button" class="main" data-a="unduh">Unduh PNG</button></div><button type="button" data-a="tutup">Tutup</button>"#.into())], &[]);
     call(&get(&doc, "body"), "append", &[d.clone()]);
@@ -194,6 +196,19 @@ pub fn buka_tte() {
                 let logo = if logo.is_object() { kanvas_dari(&logo, 400.0).await.ok() } else { None };
                 lukis_qr(&cv, &nama, &jab, &ins, logo);
             });
+            return;
+        }
+        if a == "lihat" {
+            let gambar = call(&cv, "toDataURL", &[]).as_string().unwrap_or_default();
+            // QR diperbesar tersendiri supaya mudah dipindai dari layar HP
+            let k = el("canvas", &[("width", 360.into()), ("height", 360.into())], &[]);
+            call(&ctx(&k), "drawImage", &[cv.clone(), 0.into(), 0.into(), 360.into(), 360.into(), 0.into(), 0.into(), 360.into(), 360.into()]);
+            let qr = call(&k, "toDataURL", &[]).as_string().unwrap_or_default();
+            let besar = el("dialog", &[("id", "qrbesar".into()), ("innerHTML", format!(r#"<img alt="QR diperbesar" src="{qr}"><img alt="Pratinjau tanda tangan" src="{gambar}"><button type="button" aria-label="Tutup"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="3"><path d="M6 6l12 12M18 6L6 18"/></svg></button>"#).into())], &[]);
+            call(&get(&get(&js_sys::global(), "document"), "body"), "append", &[besar.clone()]);
+            let b = besar.clone();
+            set(&besar, "onclick", cb(move |_| { call(&b, "remove", &[]); }));
+            call(&besar, "showModal", &[]);
             return;
         }
         match a.as_str() {
