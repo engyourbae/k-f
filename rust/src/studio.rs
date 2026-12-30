@@ -32,7 +32,7 @@ const HTML: &str = r##"
 <div class="atas"><button type="button" data-a="tutup"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg> Tutup</button><span class="lapor" aria-live="polite"></span></div>
 <div class="layar"><canvas width="640" height="360"></canvas><p class="kosong">Tambahkan video atau foto untuk mulai mengedit</p></div>
 <div class="kendali"><button type="button" data-a="putar" class="putar" aria-label="Putar atau jeda"><svg class="i"><use href="#play"/></svg></button><input type="range" class="geser" min="0" max="0" step="0.05" value="0" aria-label="Posisi video"><span class="waktu">0:00 / 0:00</span><label class="tambah" aria-label="Tambah video atau foto"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg><input type="file" class="file-video" accept="video/*,image/*" multiple hidden></label></div>
-<div class="jalur"><div class="timeline"></div><div class="bar-teks"></div><div class="bar-musik" hidden><span></span><button type="button" data-a="m-hapus" aria-label="Hapus MP3"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div>
+<div class="jalur"><div class="timeline"></div><div class="bar-teks"></div><div class="bar-musik" hidden><span></span></div></div>
 <div class="urung"><button type="button" data-a="urung"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7L4 12l5 5M4 12h10a6 6 0 0 1 6 6"/></svg> Undo</button><button type="button" data-a="ulang-lagi"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 7l5 5-5 5M20 12H10a6 6 0 0 0-6 6"/></svg> Redo</button></div>
 <div class="bar-lapis"></div>
 
@@ -863,25 +863,7 @@ fn buat_editor(m: JsValue) -> S {
     call(&js_sys::global(), "requestAnimationFrame", &[f]);
     pasang_geser(&s, &panel);
     pasang_lapis(&s, &panel);
-    let jalur = q(&panel, ".bar-musik");
-    set(&get(&jalur, "style"), "touchAction", "none");
-    let awal = Rc::new(Cell::new((f64::NAN, 0.0)));
-    let (a, p, c) = (awal.clone(), panel.clone(), jalur.clone());
-    set(&jalur, "onpointerdown", cb(move |e| {
-        if str_(&get(&e, "target"), "tagName") != "SPAN" { return; }
-        a.set((angka(&e, "clientX"), num(&p, ".jeda")));
-        call(&c, "setPointerCapture", &[get(&e, "pointerId")]);
-    }));
-    let (a, p) = (awal.clone(), panel.clone());
-    set(&jalur, "onpointermove", cb(move |e| {
-        let (x, jeda) = a.get();
-        if x.is_nan() { return; }
-        let i = q(&p, ".jeda");
-        set(&i, "step", "0.1");
-        set(&i, "max", "600");
-        set(&i, "value", format!("{:.1}", (jeda + (angka(&e, "clientX") - x) / PPS).max(0.0)).as_str());
-    }));
-    for ev in ["onpointerup", "onpointercancel"] { let a = awal.clone(); set(&jalur, ev, cb(move |_| a.set((f64::NAN, 0.0)))); }
+    pasang_usap(&s, &panel);
     RIWAYAT.with(|r| *r.borrow_mut() = (Vec::new(), 0));
     // rekam sesaat setelah setiap ketukan, supaya tiap langkah bisa di-undo
     let y = s.clone();
@@ -1294,6 +1276,7 @@ fn ambil_mp3(s: &S) {
         set(&jeda, "value", format!("{awal:.1}").as_str());
         set(&q(&st.panel, ".ulang"), "checked", false);
         set(&q(&st.panel, ".vol-musik"), "value", 100);
+        for k in [".fade-masuk", ".fade-keluar"] { set(&q(&st.panel, k), "value", 0); }
         if let Some(k) = st.klip.iter_mut().find(|k| k.id == id) { k.vol = 0.0; }
         st.gambar_ulang();
         status("Suara dipisah ke jalur MP3, klip asli dibisukan.");
@@ -1302,4 +1285,41 @@ fn ambil_mp3(s: &S) {
 fn web_file(blob: &JsValue, nama: &JsValue, opsi: &JsValue) -> JsValue {
     let kelas: js_sys::Function = get(&js_sys::global(), "File").unchecked_into();
     js_sys::Reflect::construct(&kelas, &Array::of3(&Array::of1(blob), nama, opsi)).unwrap_or(JsValue::UNDEFINED)
+}
+
+/// Usap jalur teks (bagian kosong) atau jalur MP3 = geser video; ketuk MP3 = buka menu edit
+fn pasang_usap(s: &S, panel: &JsValue) {
+    for kelas in [".bar-musik", ".bar-teks"] {
+        let bar = q(panel, kelas);
+        set(&get(&bar, "style"), "touchAction", "pan-y");
+        // (x awal, detik awal, sudah diusap)
+        let usap = Rc::new(Cell::new((f64::NAN, 0.0, false)));
+        let (g, x, c) = (usap.clone(), s.clone(), bar.clone());
+        call(&bar, "addEventListener", &["pointerdown".into(), cb(move |e| {
+            if kelas == ".bar-teks" && str_(&get(&e, "target"), "tagName") == "SPAN" { return; }
+            let Ok(st) = x.try_borrow() else { return };
+            g.set((angka(&e, "clientX"), st.t, false));
+            call(&c, "setPointerCapture", &[get(&e, "pointerId")]);
+        })]);
+        let (g, x) = (usap.clone(), s.clone());
+        call(&bar, "addEventListener", &["pointermove".into(), cb(move |e| {
+            let (x0, t0, sudah) = g.get();
+            let dx = angka(&e, "clientX") - x0;
+            if x0.is_nan() || (!sudah && dx.abs() < 6.0) { return; }
+            g.set((x0, t0, true));
+            let Ok(mut st) = x.try_borrow_mut() else { return };
+            if st.main { st.jeda(); }
+            st.cari(t0 - dx / PPS);
+            st.gambar_ulang();
+        })]);
+        let (g, p) = (usap.clone(), panel.clone());
+        call(&bar, "addEventListener", &["pointerup".into(), cb(move |_| {
+            let (x0, _, sudah) = g.replace((f64::NAN, 0.0, false));
+            if x0.is_nan() || sudah || kelas != ".bar-musik" { return; }
+            call(&q(&p, ".alat-edit [data-tab=musik]"), "click", &[]);
+            call(&q(&p, "[data-p=musik] .hal-tab [data-val=\"1\"]"), "click", &[]);
+        })]);
+        let g = usap.clone();
+        call(&bar, "addEventListener", &["pointercancel".into(), cb(move |_| g.set((f64::NAN, 0.0, false)))]);
+    }
 }
