@@ -50,3 +50,5 @@
 .studio.capcut .kendali .cc-penuh{flex:0 0 38px;min-height:36px;padding:0;margin:0}
 .studio.capcut.penuh>:not(.layar,.kendali,.gudang,.cc-maju){display:none!important}
 .studio.capcut.penuh .layar{flex:1;max-height:none}
+.studio.capcut :is(.bar-teks,.bar-musik,.bar-lapis) span.terpilih{outline:3px solid #ffcc00;outline-offset:1px;box-shadow:0 0 10px #ffcc00}
+.studio.capcut .bar-lapis span{min-height:22px;cursor:pointer}
