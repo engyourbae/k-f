@@ -1,18 +1,17 @@
-# Kecilin
+<p align="center"><img src="assets/banner.svg" alt="Kecilin: kompres, edit video, PDF, Zip, tanda tangan" width="100%"></p>
 
-**Kompres, edit, dan rapikan file langsung di HP. Diproses di perangkatmu.**
-
-[Buka aplikasi](https://engyourbae.github.io/k-f/) · PWA, bisa dipasang ke layar utama · Rust + WebAssembly
+<p align="center">
+<a href="https://engyourbae.github.io/k-f/"><img alt="Coba sekarang" src="https://img.shields.io/badge/COBA_SEKARANG-b94a30?style=for-the-badge"></a>
+<img alt="Rust" src="https://img.shields.io/badge/Rust-16142b?style=for-the-badge&logo=rust">
+<img alt="WebAssembly" src="https://img.shields.io/badge/WebAssembly-5b4bd6?style=for-the-badge&logo=webassembly&logoColor=white">
+<img alt="PWA" src="https://img.shields.io/badge/PWA-3d7a57?style=for-the-badge&logo=pwa">
+</p>
 
 ## Kegunaan
 
-| Bidang | Yang bisa dilakukan |
-|---|---|
-| Video | Potong, gabung, overlay, kecepatan 0,25–3×, animasi zoom, transisi, teks, musik, pisah suara ke MP3, undo/redo, ekspor |
-| Foto | Kompres, hapus latar, filter, detail dan warna |
-| Dokumen | PDF, Word, Excel, PPT ke teks, konversi Excel dan PDF |
-| File | Zip dengan folder dan pratinjau, gabung MP3 dan MP4 |
-| Tanda tangan | Gambar atau foto tanda tangan, QR dengan logo sendiri (tidak tersertifikasi PSrE) |
+<p align="center"><img src="assets/fitur.svg" alt="Edit video, foto, dokumen, Zip, tanda tangan, privat" width="100%"></p>
+
+Tanda tangan QR tidak tersertifikasi PSrE.
 
 ## Kenapa Kecilin
 - **Privat:** file diolah di browser, tidak perlu akun.
