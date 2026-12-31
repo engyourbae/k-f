@@ -262,3 +262,12 @@ window.kecilinGerak = panel => {
   setInterval(() => studio() && ikuti(), 200);
   requestAnimationFrame(gambar);
 })();
+
+// Layar penuh: hanya putar/jeda, garis waktu, dan tombol kecilkan yang menerima sentuhan
+for (const jenis of ['pointerdown', 'pointerup', 'mousedown', 'click', 'dblclick', 'touchstart', 'touchend']) {
+  window.addEventListener(jenis, e => {
+    if (!document.querySelector('.studio.penuh') || e.target.closest?.('.studio.penuh :is(.putar,.geser,.cc-penuh)')) return;
+    e.stopImmediatePropagation();
+    if (e.cancelable) e.preventDefault();
+  }, { capture: true, passive: false });
+}
