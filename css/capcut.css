@@ -65,3 +65,6 @@
 .studio.gerak .cc-saklar::after,.studio.gerak-ov .cc-saklar::after{content:"ON"}
 .studio.capcut .alat-edit [data-a=belah]{order:-2}
 .studio.capcut .alat-edit [data-a=hapus]{order:-1}
+[data-terkunci]{visibility:hidden!important}
+html.layar-penuh,html.layar-penuh body{overflow:hidden!important;overscroll-behavior:none}
+.studio.capcut.penuh{z-index:2147483000;touch-action:none}
