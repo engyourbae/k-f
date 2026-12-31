@@ -78,3 +78,18 @@ html.layar-penuh,html.layar-penuh body{overflow:hidden!important;overscroll-beha
 .studio.capcut.penuh .layar,.studio.capcut.penuh .layar *{pointer-events:none!important}
 .studio.capcut.penuh>:not(.layar,.kendali){display:none!important}
 .studio.capcut.penuh .kendali>:not(button,input),.studio.capcut.penuh .kendali>:not(button,input) *{color:#fff!important;opacity:1!important}
+.studio .bar-lapis p{overflow:hidden;width:100%;touch-action:none}
+.studio .bar-lapis .lapis-besar~*{font-size:12px}
+.studio .bar-lapis .pangkas{display:none;flex:0 0 100%;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0;padding:0 8px}
+.studio .bar-lapis div:has(>p>span.terpilih)>.pangkas{display:flex}
+.studio .bar-lapis .pangkas label{display:flex;gap:6px;align-items:center;flex:1 1 45%;font-size:12px}
+.studio .bar-lapis .pangkas input{flex:1;min-width:0}
+.studio .bar-lapis .bentuk{padding:6px 10px;border-radius:8px}
+.studio .bar-lapis div:has(>p>span.terpilih)>.pangkas{display:none}
+.studio.pangkas-buka .bar-lapis div:has(>p>span.terpilih)>.pangkas{display:flex}
+.studio .bar-lapis p>span{height:30px;line-height:30px;background:#0a8f6a;color:#fff;border-radius:8px;touch-action:none}
+.studio .bar-lapis p{height:30px}
+.studio .bar-lapis span.terpilih::before,.studio .bar-lapis span.terpilih::after{content:"";position:absolute;top:6px;bottom:6px;width:4px;border-radius:2px;background:#fff}
+.studio .bar-lapis span.terpilih::before{left:5px}
+.studio .bar-lapis span.terpilih::after{right:5px}
+.studio .bar-lapis .menu-ov{padding:6px 10px;border-radius:8px}
