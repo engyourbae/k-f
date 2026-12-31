@@ -24,6 +24,7 @@ pub fn pasang(panel: &JsValue) {
     call(panel, "append", &[ov]);
     call(panel, "append", &[el("div", &[("className", "cc-maju".into()), ("hidden", true.into()), ("innerHTML", r#"<div><b>0%</b><progress max="100" value="0"></progress><p></p><button type="button" data-a="henti">Batal</button><button type="button" data-a="ov-tutup">Tutup</button></div>"#.into())], &[])]);
     let kunci = tombol("cc-kunci", "data-a", "kunci", "◇ Titik kunci");
+    call(&q(panel, ".urung"), "prepend", &[tombol("cc-saklar", "data-a", "kunci-saklar", "")]);
     call(&q(panel, ".urung"), "prepend", &[kunci]);
     let bar = q(panel, ".alat-edit");
     call(&bar, "prepend", &[tombol("", "data-tab", "overlay", r#"<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3h12v12H3zM9 9h12v12H9z"/></svg><small>Overlay</small>"#)]);

@@ -608,7 +608,7 @@ fn aksi(s: &S, m: &JsValue, b: JsValue) {
     let a = str_(&data, "a");
     if (a == "belah" || a == "hapus") && balok_aksi(s, &panel, a == "belah") { return; }
     if a == "pilih" { crate::balok::PILIH.with(|p| p.set((0, 0, 0.0))); }
-    if a == "kunci" || a.starts_with("ov-") { return ov_aksi(s, &panel, &a); }
+    if a == "kunci" || a == "kunci-saklar" || a.starts_with("ov-") { return ov_aksi(s, &panel, &a); }
     let i: usize = str_(&data, "i").parse().unwrap_or(0);
     match a.as_str() {
         "buat" => return buat(s, m),
@@ -1409,10 +1409,21 @@ thread_local!(static WAKTU: Cell<f64> = Cell::new(-1.0));
 fn ov_aktif(st: &St) -> Option<usize> { st.lapis.iter().rposition(|l| st.t >= l.di && st.t < l.di + l.k.len()) }
 
 fn ov_aksi(s: &S, panel: &JsValue, a: &str) {
-    if a == "kunci" {
+    if a == "kunci-saklar" {
         let k = get(panel, "classList");
         let nyala = ["gerak", "gerak-ov"].iter().any(|c| call(&k, "contains", &[(*c).into()]).is_truthy());
-        if nyala { for c in ["gerak", "gerak-ov"] { call(&k, "remove", &[c.into()]); } return status("Titik kunci mati."); }
+        for c in ["gerak", "gerak-ov"] { call(&k, "remove", &[c.into()]); }
+        if nyala { return status("Titik kunci OFF."); }
+        let Ok(st) = s.try_borrow() else { return };
+        if ov_aktif(&st).is_some() { call(&k, "add", &["gerak-ov".into()]); }
+        else {
+            if let Some(c) = st.klip.get(st.aktif) {
+                let z = zoom_di(&c.kunci, c.dasar, c.mulai + (st.t - st.awal(st.aktif)) * c.laju);
+                for (s, v) in [(".zoom", z.0), (".zx", z.1 * 100.0), (".zy", z.2 * 100.0)] { set(&q(panel, s), "value", v); }
+            }
+            call(&k, "add", &["gerak".into()]);
+        }
+        return status("Titik kunci ON.");
     }
     if a == "ov-tutup" { set(&q(panel, ".cc-maju"), "hidden", true); return; }
     let Ok(mut st) = s.try_borrow_mut() else { return };
@@ -1424,15 +1435,17 @@ fn ov_aksi(s: &S, panel: &JsValue, a: &str) {
             let k = &st.klip[i];
             let z = zoom_di(&k.kunci, k.dasar, k.mulai + (st.t - st.awal(i)) * k.laju);
             for (s, v) in [(".zoom", z.0), (".zx", z.1 * 100.0), (".zy", z.2 * 100.0)] { set(&q(panel, s), "value", v); }
+            let waktu = k.mulai + (st.t - st.awal(i)) * k.laju;
+            let ada = k.kunci.iter().any(|u| (u.0 - waktu).abs() <= 0.3);
             drop(st);
             // klik ditunda: memanggil penangan klik dari dalam dirinya sendiri gagal tanpa pesan
             let p = panel.clone();
             call(&js_sys::global(), "setTimeout", &[cb(move |_| {
-                call(&q(&p, "[data-a=titik]"), "click", &[]);
+                call(&q(&p, if ada { "[data-a=titik-hapus]" } else { "[data-a=titik]" }), "click", &[]);
                 let kelas = get(&p, "classList");
                 call(&kelas, "remove", &["gerak-ov".into()]);
                 call(&kelas, "add", &["gerak".into()]);
-                status("Titik tersimpan. Geser waktu, lalu cubit atau geser video.");
+                status(if ada { "Titik dihapus." } else { "Titik tersimpan. Geser waktu, lalu cubit atau geser video." });
             }), 0.into()]);
         } else { status("Geser garis waktu ke overlay dulu."); }
         return;
@@ -1451,8 +1464,10 @@ fn ov_aksi(s: &S, panel: &JsValue, a: &str) {
         let (t, l) = (st.t, &st.lapis[n]);
         let mut atur = crate::overlay::baca(&l.k.file);
         let lokal = t - l.di + l.k.mulai;
-        atur.titik.retain(|k| a != "ov-gerak" && (k[0] - lokal).abs() > 0.1);
-        if a == "kunci" || a == "ov-simpan" {
+        let ada = a == "kunci" && atur.titik.iter().any(|k| (k[0] - lokal).abs() <= 0.3);
+        atur.titik.retain(|k| a != "ov-gerak" && (k[0] - lokal).abs() > if ada { 0.3 } else { 0.1 });
+        if ada { status("Titik overlay dihapus."); }
+        else if a == "kunci" || a == "ov-simpan" {
             atur.titik.push([lokal, l.x, l.y, l.skala]);
             atur.titik.sort_by(|a, b| a[0].total_cmp(&b[0]));
             status(&format!("Titik {} tersimpan. Geser waktu, pindahkan, tekan lagi.", atur.titik.len()));
