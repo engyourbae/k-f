@@ -1571,6 +1571,7 @@ fn pasang_balok(s: &S, panel: &JsValue) {
         let sasaran = get(&e, "target");
         let b = call(&sasaran, "closest", &[".blok-klip".into()]);
         if !b.is_object() { return; }
+        call(&e, "stopPropagation", &[]);
         let i: usize = str_(&get(&b, "dataset"), "i").parse().unwrap_or(usize::MAX);
         let f = if str_(&sasaran, "tagName") == "U" {
             str_(&get(&sasaran, "style"), "left").trim_end_matches('%').parse().unwrap_or(0.0) / 100.0
@@ -1581,12 +1582,13 @@ fn pasang_balok(s: &S, panel: &JsValue) {
         let Ok(mut st) = y.try_borrow_mut() else { return };
         if i >= st.klip.len() { return; }
         st.jeda();
+        if i == st.aktif && str_(&sasaran, "tagName") != "U" { st.pilih = i; st.gambar_ulang(); return; }
         st.sentuh = false;
         let t = st.awal(i) + f.clamp(0.0, 0.99) * st.klip[i].len();
         st.cari(t);
         st.pilih = i;
         st.gambar_ulang();
-    })]);
+    }), true.into()]);
     // ketuk balok: pilih dan lompat ke awalnya; ketuk teks dua kali: edit
     call(panel, "addEventListener", &["pointerup".into(), cb(move |e| {
         use crate::balok::{awal_potongan, PILIH};
