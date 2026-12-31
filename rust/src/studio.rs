@@ -405,7 +405,15 @@ impl St {
         set(&q(&self.panel, ".waktu"), "textContent", format!("{} / {}", jam(self.t), jam(total)).as_str());
         let tl = q(&self.panel, ".timeline");
         // saat dijeda, jari yang memegang kendali
-        if self.main {
+        if angka(&tl, "clientWidth") == 0.0 { set(&get(&tl, "dataset"), "hilang", "1"); }
+        else if str_(&get(&tl, "dataset"), "hilang") == "1" {
+            // timeline muncul lagi: kembali ke posisi sebelum disembunyikan
+            set(&tl, "scrollLeft", (self.t * pps()).round());
+            set(&get(&tl, "dataset"), "x", angka(&tl, "scrollLeft").to_string().as_str());
+            set(&get(&tl, "dataset"), "hilang", "");
+        }
+        let meleset = !self.sentuh && angka(&tl, "clientWidth") > 0.0 && (angka(&tl, "scrollLeft") - self.t * pps()).abs() > 2.0;
+        if self.main || meleset {
             let x = (self.t * pps()).round();
             set(&tl, "scrollLeft", x);
             set(&get(&tl, "dataset"), "x", angka(&tl, "scrollLeft").to_string().as_str());
@@ -489,6 +497,7 @@ impl St {
 
 /// Geseran jari di garis waktu = maju mundur
 fn geser_jalur(s: &S, tl: &JsValue) {
+    if angka(tl, "clientWidth") == 0.0 || str_(&get(tl, "dataset"), "hilang") == "1" { return; }
     let x = angka(tl, "scrollLeft");
     if (x - str_(&get(tl, "dataset"), "x").parse().unwrap_or(0.0)).abs() < 1.5 { return; }
     let Ok(mut st) = s.try_borrow_mut() else { return };
@@ -711,7 +720,7 @@ fn aksi(s: &S, m: &JsValue, b: JsValue) {
         }
         "t-baru" => {
             let t = el("div", &[("className", "blok-teks berhalaman".into()), ("innerHTML", HTML_TEKS.into())], &[]);
-            set(&q(&t, ".mulai"), "value", format!("{:.1}", (st.t - 0.7).max(0.0)).as_str());
+            set(&q(&t, ".mulai"), "value", format!("{:.1}", st.t).as_str());
             awali(&t);
             set(&get(&t, "dataset"), "hal", "1");
             call(&q(&panel, ".daftar-teks"), "prepend", &[t.clone()]);
@@ -798,7 +807,14 @@ fn ubah(s: &S, t: JsValue, selesai: bool) {
             let s = s.clone();
             spawn_local(async move { for id in siap { siapkan(s.clone(), id).await; } });
         }
-        "file-musik" if selesai => { let f = Array::from(&get(&t, "files")).get(0); if f.is_object() { pasang_musik(&st, f); } }
+        "file-musik" if selesai => { let f = Array::from(&get(&t, "files")).get(0); if f.is_object() {
+            let di = st.t.clamp(0.0, (st.total() - 0.2).max(0.0));
+            pasang_musik(&st, f);
+            let i = q(&st.panel, ".jeda");
+            set(&i, "step", "0.1");
+            set(&i, "max", st.total().max(15.0));
+            set(&i, "value", format!("{di:.1}").as_str());
+        } }
         "lapis-besar" => { let n: usize = str_(&get(&t, "dataset"), "n").parse().unwrap_or(0); if let Some(l) = st.lapis.get_mut(n) { l.skala = nilai; } }
         "laju" | "vol-klip" => { let p = st.pilih; if let Some(k) = st.klip.get_mut(p) { if str_(&t, "className") == "laju" { k.laju = nilai.clamp(0.25, 3.0); } else { k.vol = nilai / 100.0; } } st.gambar_ulang(); }
         "penutup" => st.penutup = str_(&t, "value"),
@@ -1408,9 +1424,7 @@ fn pasang_usap(s: &S, panel: &JsValue) {
         call(&bar, "addEventListener", &["pointerup".into(), cb(move |_| {
             let (x0, _, sudah) = g.replace((f64::NAN, 0.0, false));
             call(&get(&c, "classList"), "remove", &["angkat".into()]);
-            if x0.is_nan() || sudah || kelas != ".bar-musik" { return; }
-            call(&q(&p, ".alat-edit [data-tab=musik]"), "click", &[]);
-            call(&q(&p, "[data-p=musik] .hal-tab [data-val=\"1\"]"), "click", &[]);
+            let _ = (x0, sudah, &p);
         })]);
         let (g, c) = (usap.clone(), bar.clone());
         call(&bar, "addEventListener", &["pointercancel".into(), cb(move |_| { g.set((f64::NAN, 0.0, false)); call(&get(&c, "classList"), "remove", &["angkat".into()]); })]);
@@ -1609,6 +1623,11 @@ fn pasang_balok(s: &S, panel: &JsValue) {
         set(&tl, "scrollLeft", (st.t * pps()).round());
         set(&get(&tl, "dataset"), "x", angka(&tl, "scrollLeft").to_string().as_str());
     })]);
+    let y = s.clone();
+    call(panel, "addEventListener", &["pointerdown".into(), cb(move |e| {
+        if call(&get(&e, "target"), "closest", &[".timeline".into()]).is_object() { return; }
+        if let Ok(mut st) = y.try_borrow_mut() { st.sentuh = false; }
+    }), true.into()]);
     // ketuk klip atau penanda titik kunci: lompat tepat ke posisi itu
     let y = s.clone();
     call(panel, "addEventListener", &["click".into(), cb(move |e| {
@@ -1616,6 +1635,7 @@ fn pasang_balok(s: &S, panel: &JsValue) {
         let b = call(&sasaran, "closest", &[".blok-klip".into()]);
         if !b.is_object() { return; }
         call(&e, "stopPropagation", &[]);
+        crate::balok::PILIH.with(|c| c.set((0, 0, 0.0)));
         let i: usize = str_(&get(&b, "dataset"), "i").parse().unwrap_or(usize::MAX);
         let f = if str_(&sasaran, "tagName") == "U" {
             str_(&get(&sasaran, "style"), "left").trim_end_matches('%').parse().unwrap_or(0.0) / 100.0
@@ -1657,7 +1677,15 @@ fn pasang_balok(s: &S, panel: &JsValue) {
             let r = call(&sasaran, "getBoundingClientRect", &[]);
             let a = awal_potongan(((angka(&e, "clientX") - angka(&r, "left")) / pps()).max(0.0));
             PILIH.with(|c| c.set((2, 0, a)));
-            tujuan = jeda + a;
+            let (lalu, siapa) = KETUK.with(|k| k.replace((sekarang(), usize::MAX)));
+            if siapa == usize::MAX && sekarang() - lalu < 400.0 {
+                call(&q(&p, ".alat-edit [data-tab=musik]"), "click", &[]);
+                call(&q(&p, "[data-p=musik] .hal-tab [data-val=\"1\"]"), "click", &[]);
+                call(&get(&p, "classList"), "add", &["buka".into()]);
+            } else { status("Musik dipilih. Geser ke garis merah, lalu tekan Potong."); }
+            // garis merah yang sudah berada di musik tidak dipindah, supaya bisa langsung dipotong
+            let kini = x.try_borrow().map(|st| st.t).unwrap_or(0.0);
+            tujuan = if kini >= jeda { kini - 0.01 } else { jeda + a };
         } else if dalam(".bar-lapis") {
             PILIH.with(|c| c.set((3, nomor, 0.0)));
             let Ok(st) = x.try_borrow() else { return };
