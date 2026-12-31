@@ -117,10 +117,23 @@ addEventListener('click', e => {
   const penuh = !panel.classList.contains('penuh');
   if (penuh) panel.dataset.gulir = scrollY;
   panel.classList.toggle('penuh', penuh);
+  kunciLatar(panel, penuh);
   t.textContent = penuh ? '✕' : '⛶';
   t.setAttribute('aria-label', penuh ? 'Kecilkan video' : 'Perbesar video');
   if (!penuh) requestAnimationFrame(() => scrollTo(0, +panel.dataset.gulir || 0));
 });
+// Selama layar penuh, semua elemen di luar editor dimatikan (tidak bisa diklik) dan disembunyikan
+function kunciLatar(panel, penuh) {
+  if (!penuh) {
+    document.querySelectorAll('[data-terkunci]').forEach(n => { n.inert = false; delete n.dataset.terkunci; });
+    document.documentElement.classList.remove('layar-penuh');
+    return;
+  }
+  for (let n = panel; n && n !== document.body; n = n.parentElement)
+    for (const s of n.parentElement.children)
+      if (s !== n && !s.inert) { s.inert = true; s.dataset.terkunci = '1'; }
+  document.documentElement.classList.add('layar-penuh');
+}
 const gerakLama = window.kecilinGerak;
 window.kecilinGerak = panel => {
   gerakLama(panel);
