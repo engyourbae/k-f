@@ -10,7 +10,7 @@ window.kecilinGerak = panel => {
     awal = p.length ? { x: p[0].x, y: p[0].y, d: p[1] ? Math.hypot(p[0].x-p[1].x, p[0].y-p[1].y) : 0, z: +el('.zoom')?.value || 1, zx: +el('.zx')?.value || 0, zy: +el('.zy')?.value || 0 } : null;
   };
   layar.style.touchAction = 'none';
-  layar.addEventListener('pointerdown', e => { jari.set(e.pointerId, { x: e.clientX, y: e.clientY }); layar.setPointerCapture(e.pointerId); catat(); });
+  layar.addEventListener('pointerdown', e => { if (layar.dataset.ov) return; jari.set(e.pointerId, { x: e.clientX, y: e.clientY }); layar.setPointerCapture(e.pointerId); catat(); });
   layar.addEventListener('pointermove', e => {
     if (!jari.has(e.pointerId) || !awal) return;
     jari.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -285,3 +285,36 @@ setInterval(() => document.querySelectorAll('.studio .bar-lapis .pangkas:not(:ha
   b.onclick = () => [...p.closest('.studio').querySelectorAll('.alat-edit button')].find(x => x.textContent.trim() === 'Overlay')?.click();
   p.append(b);
 }), 300);
+
+// Cubit di atas overlay (pada preview): ubah ukurannya sesuka hati
+(() => {
+  const jari = new Map();
+  let awal = null;
+  const jarak = () => { const [a, b] = [...jari.values()]; return Math.hypot(a.x - b.x, a.y - b.y) || 1; };
+  addEventListener('pointerdown', e => {
+    const layar = e.target.closest?.('.studio .layar canvas');
+    if (!layar) return;
+    if (e.isPrimary) jari.clear();
+    jari.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (jari.size !== 2) return;
+    requestAnimationFrame(() => {
+      const n = layar.dataset.ov;
+      const input = n && layar.closest('.studio').querySelector(`.lapis-besar[data-n="${n}"]`);
+      if (input && jari.size === 2) { layar.dataset.cubit = '1'; awal = { layar, input, d: jarak(), s: +input.value }; }
+    });
+  }, true);
+  addEventListener('pointermove', e => {
+    if (!jari.has(e.pointerId)) return;
+    jari.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (!awal || jari.size < 2) return;
+    awal.input.value = awal.s * jarak() / awal.d;
+    awal.input.dispatchEvent(new Event('input', { bubbles: true }));
+  }, true);
+  const lepas = e => {
+    jari.delete(e.pointerId);
+    if (jari.size) return;
+    if (awal) { awal.layar.dataset.cubit = ''; awal.input.dispatchEvent(new Event('change', { bubbles: true })); awal = null; }
+  };
+  addEventListener('pointerup', lepas, true);
+  addEventListener('pointercancel', lepas, true);
+})();
