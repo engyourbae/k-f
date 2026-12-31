@@ -3,25 +3,40 @@ use crate::{dom::*, latar::{gambar, kanvas, piksel, tulis}, render::tempel};
 use std::cell::RefCell;
 use wasm_bindgen::JsValue;
 
-#[derive(Default)]
-pub struct Atur { pub krom: String, pub tol: f64, pub titik: Vec<[f64; 4]> }
+#[derive(Default, Clone)]
+pub struct Atur { pub potong: [f64; 4], pub krom: String, pub tol: f64, pub titik: Vec<[f64; 4]> }
+thread_local!(static PANGKAS: RefCell<Option<JsValue>> = Default::default());
 thread_local!(static KECIL: RefCell<Option<JsValue>> = Default::default());
 
 fn id(f: &JsValue) -> String { format!("ov:{}:{}", get(f, "name").as_string().unwrap_or_default(), get(f, "size").as_f64().unwrap_or(0.0)) }
+thread_local!(static INGAT: RefCell<std::collections::HashMap<String, Atur>> = Default::default());
+fn lupakan() { INGAT.with(|c| c.borrow_mut().clear()); }
 pub fn baca(f: &JsValue) -> Atur {
+    let kunci = id(f);
+    if let Some(a) = INGAT.with(|c| c.borrow().get(&kunci).cloned()) { return a; }
+    let a = urai(f);
+    INGAT.with(|c| c.borrow_mut().insert(kunci, a.clone()));
+    a
+}
+fn urai(f: &JsValue) -> Atur {
     let s = call(&global("localStorage"), "getItem", &[id(f).into()]).as_string().unwrap_or_default();
     let mut b = s.split(';');
     let krom = b.next().unwrap_or("").to_string();
     let tol = b.next().and_then(|v| v.parse().ok()).unwrap_or(90.0);
-    let titik = b.filter_map(|t| {
+    let mut potong = [0.0; 4];
+    for t in s.split(';') { if let Some(r) = t.strip_prefix("c:") { for (i, n) in r.split(',').take(4).enumerate() { potong[i] = n.parse().unwrap_or(0.0); } } }
+    let titik = b.filter(|t| !t.starts_with("c:")).filter_map(|t| {
         let v: Vec<f64> = t.split(',').filter_map(|n| n.parse().ok()).collect();
         v.try_into().ok()
     }).collect();
-    Atur { krom, tol, titik }
+    Atur { potong, krom, tol, titik }
 }
 pub fn simpan(f: &JsValue, a: &Atur) {
+    lupakan();
     let mut s = format!("{};{}", a.krom, a.tol);
     for t in &a.titik { s += &format!(";{},{},{},{}", t[0], t[1], t[2], t[3]); }
+    let p = a.potong;
+    s += &format!(";c:{},{},{},{}", p[0], p[1], p[2], p[3]);
     call(&global("localStorage"), "setItem", &[id(f).into(), s.into()]);
 }
 /// Posisi pada waktu lokal t, dihaluskan di antara dua titik
@@ -36,6 +51,23 @@ pub fn posisi(f: &JsValue, t: f64) -> Option<(f64, f64, f64)> {
 
 pub fn lukis(x: &JsValue, src: &JsValue, f: &JsValue, w: f64, h: f64, pos: (f64, f64, f64)) {
     let a = baca(f);
+    // pangkas dulu (kiri, atas, kanan, bawah dalam pecahan), baru kroma dan ditempel
+    let mut potongan = src.clone();
+    let p = a.potong;
+    if p.iter().any(|v| *v > 0.001) {
+        let ukur = |k: &[&str]| k.iter().filter_map(|k| get(src, k).as_f64()).find(|v| *v > 0.0).unwrap_or(0.0);
+        let (vw, vh) = (ukur(&["videoWidth", "naturalWidth", "width"]), ukur(&["videoHeight", "naturalHeight", "height"]));
+        if vw == 0.0 || vh == 0.0 { return; }
+        let (sw, sh) = ((vw * (1.0 - p[0] - p[2])).max(2.0).round(), (vh * (1.0 - p[1] - p[3])).max(2.0).round());
+        let c = PANGKAS.with(|c| c.borrow_mut().get_or_insert_with(|| kanvas(sw, sh)).clone());
+        if get(&c, "width").as_f64() != Some(sw) { set(&c, "width", sw); }
+        if get(&c, "height").as_f64() != Some(sh) { set(&c, "height", sh); }
+        let cx = call(&c, "getContext", &["2d".into()]);
+        call(&cx, "clearRect", &[0.0.into(), 0.0.into(), sw.into(), sh.into()]);
+        call(&cx, "drawImage", &[src.clone(), (vw * p[0]).into(), (vh * p[1]).into(), sw.into(), sh.into(), 0.0.into(), 0.0.into(), sw.into(), sh.into()]);
+        potongan = c;
+    }
+    let src = &potongan;
     let Ok(rgb) = u32::from_str_radix(a.krom.trim_start_matches('#'), 16) else { return tempel(x, src, w, h, pos) };
     let dim = |p: &[&str]| p.iter().filter_map(|k| get(src, k).as_f64()).find(|v| *v > 0.0).unwrap_or(0.0);
     let (vw, vh) = (dim(&["videoWidth", "naturalWidth", "width"]), dim(&["videoHeight", "naturalHeight", "height"]));
@@ -103,4 +135,4 @@ pub fn warna_pojok(src: &JsValue) -> Option<String> {
     (d.len() > 3 && d[3] > 0).then(|| format!("#{:02x}{:02x}{:02x}", d[0], d[1], d[2]))
 }
 pub fn mentah(f: &JsValue) -> String { call(&global("localStorage"), "getItem", &[id(f).into()]).as_string().unwrap_or_default() }
-pub fn pulih(f: &JsValue, s: &str) { call(&global("localStorage"), "setItem", &[id(f).into(), s.into()]); }
+pub fn pulih(f: &JsValue, s: &str) { lupakan(); call(&global("localStorage"), "setItem", &[id(f).into(), s.into()]); }

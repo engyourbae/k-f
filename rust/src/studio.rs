@@ -308,7 +308,7 @@ impl St {
         // ikuti titik kunci hanya saat waktu berubah, supaya overlay tetap bisa diseret
         if (WAKTU.with(|w| w.replace(self.t)) - self.t).abs() > 0.001 {
             let t = self.t;
-            for l in &mut self.lapis { if let Some(p) = crate::overlay::posisi(&l.k.file, t - l.di + l.k.mulai) { (l.x, l.y, l.skala) = p; } }
+            for (n, l) in self.lapis.iter_mut().enumerate() { if SERET.with(Cell::get) == n { continue; } if let Some(p) = crate::overlay::posisi(&l.k.file, t - l.di + l.k.mulai) { (l.x, l.y, l.skala) = p; } }
         }
         for l in &self.lapis {
             let (v, lewat) = (&l.k.video, self.t - l.di);
@@ -330,7 +330,7 @@ impl St {
         // bar video lapisan
         let wadah = q(&self.panel, ".bar-lapis");
         if semua(&wadah, "p").len() != self.lapis.len() {
-            let baris: Vec<JsValue> = (0..self.lapis.len()).map(|n| el("div", &[("innerHTML", format!(r#"<p><span data-n="{n}"></span></p><div class="pangkas"><b>Pangkas</b><button type="button" class="bentuk" data-n="{n}" data-r="0">Asli</button><button type="button" class="bentuk" data-n="{n}" data-r="1">1:1</button><button type="button" class="bentuk" data-n="{n}" data-r="0.5625">9:16</button><button type="button" class="bentuk" data-n="{n}" data-r="1.7778">16:9</button><button type="button" class="bentuk" data-n="{n}" data-r="0.8">4:5</button><label>Kiri<input type="range" class="sisi" data-n="{n}" data-s="0" min="0" max="45" value="0"></label><label>Atas<input type="range" class="sisi" data-n="{n}" data-s="1" min="0" max="45" value="0"></label><label>Kanan<input type="range" class="sisi" data-n="{n}" data-s="2" min="0" max="45" value="0"></label><label>Bawah<input type="range" class="sisi" data-n="{n}" data-s="3" min="0" max="45" value="0"></label></div><input type="range" class="lapis-besar" data-n="{n}" min="10" max="100" value="{}" aria-label="Ukuran lapisan"><button type="button" data-a="turun" data-n="{n}">Kembalikan</button>"#, self.lapis[n].skala).into())], &[])).collect();
+            let baris: Vec<JsValue> = (0..self.lapis.len()).map(|n| el("div", &[("innerHTML", format!(r#"<p><span data-n="{n}"></span></p><div class="pangkas"><b>Pangkas</b><button type="button" class="bentuk" data-n="{n}" data-r="0">Asli</button><button type="button" class="bentuk" data-n="{n}" data-r="1">1:1</button><button type="button" class="bentuk" data-n="{n}" data-r="0.5625">9:16</button><button type="button" class="bentuk" data-n="{n}" data-r="1.7778">16:9</button><button type="button" class="bentuk" data-n="{n}" data-r="0.8">4:5</button><label>Kiri<input type="range" class="sisi" data-n="{n}" data-s="0" min="0" max="48" value="0"></label><label>Atas<input type="range" class="sisi" data-n="{n}" data-s="1" min="0" max="48" value="0"></label><label>Kanan<input type="range" class="sisi" data-n="{n}" data-s="2" min="0" max="48" value="0"></label><label>Bawah<input type="range" class="sisi" data-n="{n}" data-s="3" min="0" max="48" value="0"></label></div><input type="range" class="lapis-besar" data-n="{n}" min="5" max="300" value="{}" aria-label="Ukuran lapisan"><button type="button" data-a="turun" data-n="{n}">Kembalikan</button>"#, self.lapis[n].skala).into())], &[])).collect();
             call(&wadah, "replaceChildren", &baris);
         }
         for (l, sp) in self.lapis.iter().zip(semua(&wadah, "span")) {
@@ -1074,6 +1074,8 @@ fn pasang_geser(s: &S, panel: &JsValue) {
     let (x, p, c, g) = (s.clone(), panel.clone(), layar.clone(), pegang.clone());
     let p2 = panel.clone();
     set(&layar, "onpointerdown", cb(move |e| {
+        if !get(&e, "isPrimary").is_truthy() { return; }
+        set(&get(&c, "dataset"), "ov", "");
         let Ok(st) = x.try_borrow() else { return };
         let r = kotak(&c);
         // kanvas memakai object-fit: contain
@@ -1088,7 +1090,9 @@ fn pasang_geser(s: &S, panel: &JsValue) {
         });
         if kena.is_none() {
             let cocok = st.lapis.iter().rposition(|l| st.t >= l.di && st.t < l.di + l.k.len() && (px - l.x).abs() < l.skala / 2.0 && (py - l.y).abs() < l.skala / 2.0);
-            if let Some(n) = cocok { g.set((n, 5, 0.0, 0.0, 0.0)); call(&c, "setPointerCapture", &[get(&e, "pointerId")]); }
+            if let Some(n) = cocok {
+                let l = &st.lapis[n];
+                g.set((n, 5, px - l.x, py - l.y, 0.0)); SERET.with(|c| c.set(n)); set(&get(&c, "dataset"), "ov", n.to_string().as_str()); call(&c, "setPointerCapture", &[get(&e, "pointerId")]); }
         }
         if let Some(n) = kena {
             g.set((n, 1, 0.0, 0.0, 0.0)); call(&c, "setPointerCapture", &[get(&e, "pointerId")]);
@@ -1098,15 +1102,15 @@ fn pasang_geser(s: &S, panel: &JsValue) {
     }));
     let (p, c, g, x) = (panel.clone(), layar.clone(), pegang.clone(), s.clone());
     set(&layar, "onpointermove", cb(move |e| {
-        let (n, mode, ..) = g.get();
-        if mode != 1 && mode != 5 { return; }
+        let (n, mode, ox, oy, _) = g.get();
+        if (mode != 1 && mode != 5) || !get(&e, "isPrimary").is_truthy() || str_(&get(&c, "dataset"), "cubit") == "1" { return; }
         let r = kotak(&c);
         let (w, h, rw, rh) = (angka(&c, "width"), angka(&c, "height"), angka(&r, "width"), angka(&r, "height"));
         let k = (rw / w).min(rh / h);
         let px = (angka(&e, "clientX") - angka(&r, "left") - (rw - w * k) / 2.0) / (w * k) * 100.0;
         let py = (angka(&e, "clientY") - angka(&r, "top") - (rh - h * k) / 2.0) / (h * k) * 100.0;
         if mode == 5 {
-            if let Ok(mut st) = x.try_borrow_mut() { if let Some(l) = st.lapis.get_mut(n) { l.x = px.clamp(0.0, 100.0); l.y = py.clamp(0.0, 100.0); } }
+            if let Ok(mut st) = x.try_borrow_mut() { if let Some(l) = st.lapis.get_mut(n) { l.x = (px - ox).clamp(0.0, 100.0); l.y = (py - oy).clamp(0.0, 100.0); } }
             set(&get(&c, "dataset"), "geser", "1");
             return;
         }
@@ -1444,6 +1448,7 @@ fn pasang_usap(s: &S, panel: &JsValue) {
 
 thread_local!(static TUNDA: Cell<Option<(usize, f64)>> = Cell::new(None));
 thread_local!(static LAMA: Cell<u32> = Cell::new(0));
+thread_local!(static SERET: Cell<usize> = Cell::new(usize::MAX));
 thread_local!(static UJUNG: Cell<(u8, f64, f64)> = Cell::new((0, 0.0, 0.0)));
 thread_local!(static TURUN: RefCell<(JsValue, f64)> = RefCell::new((JsValue::UNDEFINED, 0.0)));
 thread_local!(static WAKTU: Cell<f64> = Cell::new(-1.0));
@@ -1705,6 +1710,7 @@ fn pasang_balok(s: &S, panel: &JsValue) {
             g.set((n, x, l.di)); call(&t, "setPointerCapture", &[get(&e, "pointerId")]);
         }
     })]);
+    call(panel, "addEventListener", &["pointerup".into(), cb(|e| { if get(&e, "isPrimary").is_truthy() { SERET.with(|c| c.set(usize::MAX)); } })]);
     let g = pegang.clone();
     let y = s.clone();
     call(panel, "addEventListener", &["pointermove".into(), cb(move |e| {
