@@ -108,3 +108,24 @@ window.kecilinRoda = () => {
   addEventListener('touchend', e => { if (e.touches.length < 2) selesai(); }, true);
   addEventListener('touchcancel', selesai, true);
 })();
+
+// Tombol layar penuh di sebelah kontrol putar; posisi halaman diingat
+addEventListener('click', e => {
+  const t = e.target.closest?.('.cc-penuh');
+  if (!t) return;
+  const panel = t.closest('.studio');
+  const penuh = !panel.classList.contains('penuh');
+  if (penuh) panel.dataset.gulir = scrollY;
+  panel.classList.toggle('penuh', penuh);
+  t.textContent = penuh ? '✕' : '⛶';
+  t.setAttribute('aria-label', penuh ? 'Kecilkan video' : 'Perbesar video');
+  if (!penuh) requestAnimationFrame(() => scrollTo(0, +panel.dataset.gulir || 0));
+});
+const gerakLama = window.kecilinGerak;
+window.kecilinGerak = panel => {
+  gerakLama(panel);
+  setTimeout(() => {
+    const bar = panel.querySelector('.kendali');
+    if (bar && !bar.querySelector('.cc-penuh')) bar.insertAdjacentHTML('beforeend', '<button type="button" class="cc-penuh" aria-label="Perbesar video">⛶</button>');
+  }, 0);
+};
