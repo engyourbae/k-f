@@ -142,3 +142,123 @@ window.kecilinGerak = panel => {
     if (bar && !bar.querySelector('.cc-penuh')) bar.insertAdjacentHTML('beforeend', '<button type="button" class="cc-penuh" aria-label="Perbesar video">⛶</button>');
   }, 0);
 };
+
+// Musik berlapis: tiap potongan bisa digeser, dibagi, dan dihapus. Semuanya dicampur jadi satu WAV untuk editor.
+(() => {
+  const simpanan = new Map(), suara = new Map(), RATE = 32000;
+  let potongan = [], nama = '', pilih = null, sibuk = false, ketuk = 0;
+  const studio = () => document.querySelector('.studio');
+  const q = s => studio()?.querySelector(s);
+  const pps = () => +studio().dataset.skala || 24;
+  const waktu = () => +q('.geser').value;
+  const keWaktu = t => { const g = q('.geser'); g.value = Math.max(0, t); g.dispatchEvent(new Event('input', { bubbles: true })); };
+  const db = new Promise(ok => { const r = indexedDB.open('kecilin-lapis', 1); r.onupgradeneeded = () => r.result.createObjectStore('s'); r.onsuccess = () => ok(r.result); r.onerror = () => ok(null); });
+  const toko = async (k, v) => { const d = await db; if (!d) return; return new Promise(ok => { const s = d.transaction('s', 'readwrite').objectStore('s'); if (v) { s.clear(); s.put(v, k); ok(); } else { const r = s.get(k); r.onsuccess = () => ok(r.result); } }); };
+  async function buka(file) {
+    if (!suara.has(file)) suara.set(file, await new OfflineAudioContext(2, 1, RATE).decodeAudioData(await file.arrayBuffer()));
+    return suara.get(file);
+  }
+  function wav(buf) {
+    const n = buf.length, v = new DataView(new ArrayBuffer(44 + n * 4));
+    const teks = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+    teks(0, 'RIFF'); v.setUint32(4, 36 + n * 4, true); teks(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 2, true);
+    v.setUint32(24, RATE, true); v.setUint32(28, RATE * 4, true); v.setUint16(32, 4, true); v.setUint16(34, 16, true); teks(36, 'data'); v.setUint32(40, n * 4, true);
+    const a = buf.getChannelData(0), b = buf.getChannelData(1);
+    for (let i = 0; i < n; i++) { v.setInt16(44 + i * 4, Math.max(-1, Math.min(1, a[i])) * 32767, true); v.setInt16(46 + i * 4, Math.max(-1, Math.min(1, b[i])) * 32767, true); }
+    return v.buffer;
+  }
+  async function campur() {
+    sibuk = true;
+    try {
+      if (!potongan.length) { nama = ''; q('[data-a=m-hapus]').click(); return; }
+      const ctx = new OfflineAudioContext(2, Math.ceil(Math.max(...potongan.map(p => p.mulai + p.pan)) * RATE), RATE);
+      for (const p of potongan) { const s = ctx.createBufferSource(); s.buffer = await buka(p.file); s.connect(ctx.destination); s.start(p.mulai, p.awal, p.pan); }
+      const hasil = new File([wav(await ctx.startRendering())], `campur-${Date.now()}.wav`, { type: 'audio/wav' });
+      nama = hasil.name;
+      const salin = potongan.map(p => ({ ...p }));
+      simpanan.set(nama, salin); toko(nama, salin);
+      const input = q('.file-musik'), dt = new DataTransfer();
+      dt.items.add(hasil); input.files = dt.files;
+      q('.jeda').value = 0; q('.ulang').checked = false;
+      const e = new Event('change', { bubbles: true }); e.campuran = true; input.dispatchEvent(e);
+    } finally { sibuk = false; }
+  }
+  addEventListener('change', async e => {
+    if (e.campuran || !e.target.matches?.('.studio .file-musik')) return;
+    e.stopImmediatePropagation();
+    const file = e.target.files[0];
+    if (!file) return;
+    const t = waktu();
+    try {
+      const b = await buka(file);
+      potongan.push({ file, mulai: t, awal: 0, pan: b.duration, baris: Math.max(-1, ...potongan.map(p => p.baris)) + 1 });
+      await campur();
+    } catch { alert('File audio ini tidak bisa dibaca.'); }
+  }, true);
+  async function ikuti() {
+    const file = q('.file-musik')?.berkas;
+    const kini = file?.name || '';
+    if (sibuk || kini === nama) return;
+    sibuk = true; nama = kini; pilih = null;
+    let simpan = simpanan.get(kini) || (kini && await toko(kini));
+    if (!simpan && file) simpan = [{ file, mulai: +q('.jeda').value, awal: 0, pan: (await buka(file).catch(() => ({ duration: 0 }))).duration, baris: 0 }];
+    potongan = (simpan || []).map(p => ({ ...p }));
+    sibuk = false;
+  }
+  function gambar() {
+    requestAnimationFrame(gambar);
+    const asli = q('.bar-musik');
+    if (!asli) return;
+    let wadah = q('.lapis-musik');
+    if (!wadah) { wadah = document.createElement('div'); wadah.className = 'lapis-musik bar-musik-lapis'; asli.before(wadah); }
+    const baris = [...new Set(potongan.map(p => p.baris))];
+    wadah.style.height = baris.length * 32 + 'px';
+    while (wadah.children.length > potongan.length) wadah.lastChild.remove();
+    while (wadah.children.length < potongan.length) wadah.append(document.createElement('span'));
+    potongan.forEach((p, i) => {
+      const s = wadah.children[i];
+      s.dataset.i = i;
+      s.textContent = p.file.name;
+      s.style.cssText = `left:calc(50% + ${(p.mulai - waktu()) * pps()}px);width:${Math.max(6, p.pan * pps() - 2)}px;top:${baris.indexOf(p.baris) * 32}px`;
+      s.classList.toggle('terpilih', p === pilih);
+    });
+  }
+  addEventListener('pointerdown', e => {
+    const s = e.target.closest?.('.lapis-musik span');
+    if (!s) { if (!e.target.closest?.('[data-a=belah],[data-a=hapus],.alat-edit,.kendali')) pilih = null; return; }
+    const p = potongan[+s.dataset.i], x0 = e.clientX, m0 = p.mulai, t0 = waktu(), siap = p === pilih;
+    const di = (x0 - s.getBoundingClientRect().left) / pps();
+    let geser = false;
+    s.setPointerCapture(e.pointerId);
+    s.onpointermove = m => {
+      const dx = m.clientX - x0;
+      if (Math.abs(dx) > 6) geser = true;
+      if (!geser) return;
+      if (siap) p.mulai = Math.max(0, m0 + dx / pps()); else keWaktu(t0 - dx / pps());
+    };
+    s.onpointerup = s.onpointercancel = u => {
+      s.onpointermove = s.onpointerup = s.onpointercancel = null;
+      if (geser) { if (siap) campur(); return; }
+      if (u.type !== 'pointerup') return;
+      pilih = p; keWaktu(p.mulai + di);
+      if (siap && Date.now() - ketuk < 400) { q('.alat-edit [data-tab=musik]')?.click(); }
+      ketuk = Date.now();
+    };
+  }, true);
+  addEventListener('click', e => {
+    const a = e.target.closest?.('[data-a=belah],[data-a=hapus]')?.dataset.a;
+    if (!a || !pilih || sibuk) return;
+    e.stopImmediatePropagation();
+    if (a === 'hapus') potongan = potongan.filter(p => p !== pilih);
+    else {
+      const d = waktu() - pilih.mulai;
+      if (d < 0.2 || d > pilih.pan - 0.2) return alert('Geser garis merah ke dalam musik yang dipilih, lalu tekan Bagi.');
+      potongan.push({ ...pilih, mulai: pilih.mulai + d, awal: pilih.awal + d, pan: pilih.pan - d });
+      pilih.pan = d;
+    }
+    pilih = null;
+    campur();
+  }, true);
+  setInterval(() => studio() && ikuti(), 200);
+  requestAnimationFrame(gambar);
+})();
