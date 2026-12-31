@@ -180,7 +180,9 @@ impl St {
         for (j, k) in self.klip.iter().enumerate() { if j != i { call(&k.video, "pause", &[]); } }
         self.aktif = i;
         let k = &self.klip[i];
-        set(&k.video, "currentTime", k.mulai + (self.t - awal).min((k.len() - 0.05).max(0.0)) * k.laju);
+        let mau = k.mulai + (self.t - awal).min((k.len() - 0.05).max(0.0)) * k.laju;
+        if get(&k.video, "seeking").is_truthy() { TUNDA.with(|c| c.set(Some((i, mau)))); }
+        else { TUNDA.with(|c| c.set(None)); set(&k.video, "currentTime", mau); }
         if self.main { mainkan(&k.video); }
         self.isi_lalu(i);
     }
@@ -197,6 +199,11 @@ impl St {
     }
     /// Dipanggil ±30x per detik: lanjut ke klip berikutnya, gambar layar, atur volume
     fn denyut(&mut self) {
+        if let Some((i, mau)) = TUNDA.with(Cell::get) {
+            if let Some(k) = self.klip.get(i) {
+                if !get(&k.video, "seeking").is_truthy() { TUNDA.with(|c| c.set(None)); set(&k.video, "currentTime", mau); }
+            }
+        }
         if !get(&self.panel, "isConnected").is_truthy() { if self.main { self.jeda(); } return; }
         if self.klip.is_empty() { return; }
         let kini = call(&global("performance"), "now", &[]).as_f64().unwrap_or(0.0);
@@ -233,7 +240,7 @@ impl St {
                 }
                 return;
             }
-            if self.diam.1 > 1.5 {
+            if self.diam.1 > 1.5 && (!get(&v, "seeking").is_truthy() || self.diam.1 > 6.0) {
                 self.diam.1 = 0.0;
                 set(&v, "currentTime", kini_v + 0.1);
                 mainkan(&v);
@@ -422,6 +429,9 @@ impl St {
             }
             let b = el("button", &[("type", "button".into()), ("className", if i == self.pilih { "blok-klip dipilih" } else { "blok-klip" }.into())],
                 &[k.kecil.clone(), el("small", &[("textContent", format!("{} · {:.1}s", i + 1, k.len()).into())], &[]), el("i", &[], &[])]);
+            if let Some(u) = call(&k.kecil, "toDataURL", &["image/jpeg".into(), 0.6.into()]).as_string() {
+                set(&get(&b, "style"), "backgroundImage", format!("url({u})").as_str());
+            }
             for u in &k.kunci {
                 if u.0 >= k.mulai && u.0 <= k.selesai {
                     let t = el("u", &[], &[]);
@@ -795,8 +805,12 @@ fn ubah(s: &S, t: JsValue, selesai: bool) {
             let nilai_z = (num(&st.panel, ".zoom"), num(&st.panel, ".zx") / 100.0, num(&st.panel, ".zy") / 100.0);
             let i = st.aktif;
             let waktu = st.klip[i].mulai + (st.t - st.awal(i)) * st.klip[i].laju;
+            let aktif_kunci = call(&get(&st.panel, "classList"), "contains", &["gerak".into()]).is_truthy();
             let k = &mut st.klip[i];
             if k.kunci.is_empty() { k.dasar = nilai_z; }
+            else if !aktif_kunci {
+                status("Nyalakan Titik kunci untuk mengubah zoom klip ini.");
+            }
             else {
                 // sudah ada titik: geser slider = ubah/tambah titik di posisi ini
                 k.kunci.retain(|u| (u.0 - waktu).abs() > 0.15);
@@ -897,7 +911,7 @@ fn buat_editor(m: JsValue) -> S {
     let y = s.clone();
     let rekam = cb(move |_| simpan_draf(&y));
     let nanti = cb(move |_| { call(&js_sys::global(), "setTimeout", &[rekam.clone(), 80.into()]); });
-    for ev in ["click", "change", "pointerup"] { call(&panel, "addEventListener", &[ev.into(), nanti.clone()]); }
+    for ev in ["click", "change", "pointerup", "focusout"] { call(&panel, "addEventListener", &[ev.into(), nanti.clone()]); }
     awali(&panel);
     s.borrow_mut().gambar_ulang();
     let fonts = get(&global("document"), "fonts");
@@ -927,7 +941,7 @@ pub fn studio(card: JsValue, api: JsValue, m: JsValue) {
 
 const PILIHAN_TEKS: [&str; 6] = [".gaya", ".font", ".warna", ".animasi", ".keluar-a", ".loop-a"];
 const ISIAN_TEKS: [&str; 5] = [".isi", ".ukuran", ".posisi", ".mulai", ".selesai"];
-const ISIAN_PANEL: [&str; 2] = [".durasi", ".vol-video"];
+const ISIAN_PANEL: [&str; 6] = [".durasi", ".vol-video", ".jeda", ".vol-musik", ".fade-masuk", ".fade-keluar"];
 thread_local! { static TERAKHIR: std::cell::RefCell<String> = Default::default(); }
 
 /// Simpan video dan semua editan ke HP; semua klip dihapus = draf ikut terhapus
@@ -1005,7 +1019,7 @@ async fn pulihkan(s: &S) {
     }
     pasang_teks(&panel, &larik_aman(&get(&d, "teks")));
     let p = larik_aman(&get(&d, "panel"));
-    for (i, k) in ISIAN_PANEL.iter().enumerate() { isi(&panel, k, &p.get(i as u32)); }
+    for (i, k) in ISIAN_PANEL.iter().enumerate() { if !p.get(i as u32).is_undefined() { isi(&panel, k, &p.get(i as u32)); } }
     set(&q(&panel, ".bingkai"), "checked", get(&d, "bingkai"));
     pilih(&panel, ".penutup", &str_(&d, "penutup"));
     pilih(&panel, ".rasio", &str_(&d, "rasio"));
@@ -1388,6 +1402,8 @@ fn pasang_usap(s: &S, panel: &JsValue) {
     }
 }
 
+thread_local!(static TUNDA: Cell<Option<(usize, f64)>> = Cell::new(None));
+thread_local!(static TURUN: RefCell<(JsValue, f64)> = RefCell::new((JsValue::UNDEFINED, 0.0)));
 thread_local!(static WAKTU: Cell<f64> = Cell::new(-1.0));
 /// Overlay paling atas yang tampil di garis waktu
 fn ov_aktif(st: &St) -> Option<usize> { st.lapis.iter().rposition(|l| st.t >= l.di && st.t < l.di + l.k.len()) }
@@ -1544,10 +1560,38 @@ fn balok_aksi(s: &S, panel: &JsValue, potong: bool) -> bool {
 
 fn pasang_balok(s: &S, panel: &JsValue) {
     let (x, p) = (s.clone(), panel.clone());
+    call(panel, "addEventListener", &["pointerdown".into(), cb(|e| {
+        TURUN.with(|t| *t.borrow_mut() = (get(&e, "target"), angka(&e, "clientX")));
+    }), true.into()]);
+    let y = s.clone();
+    call(&global("document"), "addEventListener", &["visibilitychange".into(), cb(move |_| simpan_draf(&y))]);
+    // ketuk klip atau penanda titik kunci: lompat tepat ke posisi itu
+    let y = s.clone();
+    call(panel, "addEventListener", &["click".into(), cb(move |e| {
+        let sasaran = get(&e, "target");
+        let b = call(&sasaran, "closest", &[".blok-klip".into()]);
+        if !b.is_object() { return; }
+        let i: usize = str_(&get(&b, "dataset"), "i").parse().unwrap_or(usize::MAX);
+        let f = if str_(&sasaran, "tagName") == "U" {
+            str_(&get(&sasaran, "style"), "left").trim_end_matches('%').parse().unwrap_or(0.0) / 100.0
+        } else {
+            let r = call(&b, "getBoundingClientRect", &[]);
+            (angka(&e, "clientX") - angka(&r, "left")) / angka(&r, "width").max(1.0)
+        };
+        let Ok(mut st) = y.try_borrow_mut() else { return };
+        if i >= st.klip.len() { return; }
+        st.jeda();
+        st.sentuh = false;
+        let t = st.awal(i) + f.clamp(0.0, 0.99) * st.klip[i].len();
+        st.cari(t);
+        st.pilih = i;
+        st.gambar_ulang();
+    })]);
     // ketuk balok: pilih dan lompat ke awalnya; ketuk teks dua kali: edit
     call(panel, "addEventListener", &["pointerup".into(), cb(move |e| {
         use crate::balok::{awal_potongan, PILIH};
-        let sasaran = get(&e, "target");
+        let (sasaran, x0) = TURUN.with(|t| t.borrow().clone());
+        if (angka(&e, "clientX") - x0).abs() > 6.0 { return; }
         if str_(&sasaran, "tagName") != "SPAN" { return; }
         let dalam = |s: &str| call(&sasaran, "closest", &[s.into()]).is_object();
         let nomor: usize = str_(&get(&sasaran, "dataset"), "n").parse().unwrap_or(0);
