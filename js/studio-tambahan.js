@@ -81,23 +81,30 @@ window.kecilinRoda = () => {
   }, true);
 };
 
-// Cubit di area timeline: lebarkan klip, cubit balik untuk ukuran normal
+// Cubit di mana saja di bawah preview: lebarkan klip, cubit balik untuk ukuran normal
 (() => {
-  const AREA = '.timeline,.bar-teks,.bar-musik,.bar-lapis';
-  let awal = null;
-  const jarak = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) || 1;
+  let awal = null, antre = 0;
+  const jarak = t => Math.max(20, Math.abs(t[0].clientX - t[1].clientX));
+  const selesai = () => { if (!awal) return; if (awal.tl) awal.tl.style.overflowX = ''; awal = null; };
   addEventListener('touchstart', e => {
-    const area = e.touches.length === 2 && [...e.touches].some(t => t.target.closest?.(AREA));
-    const panel = area && e.touches[0].target.closest('.studio');
-    if (panel) awal = { panel, d: jarak(e.touches), s: +panel.dataset.skala || 24 };
+    if (e.touches.length !== 2) return;
+    const panel = e.touches[0].target.closest?.('.studio');
+    if (!panel || [...e.touches].some(t => t.target.closest?.('.layar'))) return;
+    const tl = panel.querySelector('.timeline');
+    if (tl) tl.style.overflowX = 'hidden';
+    awal = { panel, tl, d: jarak(e.touches), s: +panel.dataset.skala || 24 };
   }, { passive: true, capture: true });
   addEventListener('touchmove', e => {
     if (!awal || e.touches.length !== 2) return;
-    e.preventDefault();
-    const s = Math.round(Math.min(120, Math.max(24, awal.s * jarak(e.touches) / awal.d)));
-    if (Math.abs(s - (+awal.panel.dataset.skala || 24)) < 3 && s !== 24) return;
-    awal.panel.dataset.skala = s;
-    awal.panel.dispatchEvent(new Event('skala'));
+    if (e.cancelable) e.preventDefault();
+    awal.baru = Math.min(120, Math.max(24, awal.s * Math.pow(jarak(e.touches) / awal.d, 1.6)));
+    antre ||= requestAnimationFrame(() => {
+      antre = 0;
+      if (!awal) return;
+      awal.panel.dataset.skala = awal.baru;
+      awal.panel.dispatchEvent(new Event('skala'));
+    });
   }, { passive: false, capture: true });
-  addEventListener('touchend', e => { if (e.touches.length < 2) awal = null; }, true);
+  addEventListener('touchend', e => { if (e.touches.length < 2) selesai(); }, true);
+  addEventListener('touchcancel', selesai, true);
 })();
