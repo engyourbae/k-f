@@ -63,3 +63,5 @@
 .studio .cc-saklar::after{content:"OFF"}
 .studio.gerak .cc-saklar,.studio.gerak-ov .cc-saklar{background:#00a8c8;color:#fff}
 .studio.gerak .cc-saklar::after,.studio.gerak-ov .cc-saklar::after{content:"ON"}
+.studio.capcut .alat-edit [data-a=belah]{order:-2}
+.studio.capcut .alat-edit [data-a=hapus]{order:-1}
