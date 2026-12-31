@@ -1,14 +1,25 @@
 <!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tanda tangan elektronik</title>
-<style>body{font:16px system-ui,sans-serif;margin:0;padding:20px;background:#f2f3f5;color:#111}main{max-width:440px;margin:auto;background:#fff;border:1px solid #ccd;border-radius:14px;padding:20px}h1{font-size:17px;text-align:center;letter-spacing:.04em;margin:0 0 14px;padding-bottom:14px;border-bottom:2px solid #111}canvas{width:100%;display:block;padding-bottom:12px;border-bottom:2px solid #111}dl{display:grid;grid-template-columns:auto auto 1fr;gap:10px 8px;margin:16px 0 0}dt{color:#555}dd{margin:0;font-weight:600;overflow-wrap:anywhere}dl span{color:#555}</style>
-<main><h1>TANDA TANGAN ELEKTRONIK</h1><canvas width="800" height="360"></canvas><dl></dl></main>
-<script>const q=new URLSearchParams(location.hash.slice(1)),x=document.querySelector('canvas').getContext('2d');
+<style>body{font:16px system-ui,sans-serif;margin:0;padding:20px;background:#f2f3f5;color:#111}main{max-width:440px;margin:auto;background:#fff;border:1px solid #ccd;border-radius:14px;padding:20px}h1{font-size:17px;text-align:center;letter-spacing:.04em;margin:0 0 14px;padding-bottom:14px;border-bottom:2px solid #111}canvas{width:100%;display:block;padding-bottom:12px;border-bottom:2px solid #111}dl{display:grid;grid-template-columns:auto auto 1fr;gap:10px 8px;margin:16px 0 0}dt{color:#555}dd{margin:0;font-weight:600;overflow-wrap:anywhere}dl span{color:#555}.buka{display:block;margin-top:20px;padding:14px;border-radius:10px;background:#00a8c8;color:#fff;text-align:center;font-weight:700;text-decoration:none}</style>
+<main><h1>TANDA TANGAN ELEKTRONIK</h1><canvas width="800" height="360"></canvas><dl></dl><a class="buka" href="./">Buka aplikasi Kecilin</a></main>
+<script>const q=new URLSearchParams(location.hash.slice(1)),cv=document.querySelector('canvas'),x=cv.getContext('2d');
+cv.width=1600;cv.height=720;
 (async()=>{const b=atob((q.get('s')||'').replace(/-/g,'+').replace(/_/g,'/'));if(!b)return;
 const d=new Uint8Array(await new Response(new Blob([Uint8Array.from(b,c=>c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
-const v=(i,j)=>i<0||j<0||i>199||j>89?0:d[(j*200+i)>>3]>>(7-(j*200+i)%8)&1,m=x.createImageData(800,360);
-const B=t=>[(1-t)**3/6,(3*t**3-6*t*t+4)/6,(-3*t**3+3*t*t+3*t+1)/6,t**3/6];
-for(let Y=0;Y<360;Y++)for(let X=0;X<800;X++){const u=(X+.5)/4-.5,w=(Y+.5)/4-.5,i=Math.floor(u),j=Math.floor(w),p=B(u-i),r=B(w-j);let n=0;
-for(let c=0;c<4;c++)for(let e=0;e<4;e++)n+=v(i+e-1,j+c-1)*p[e]*r[c];
-m.data[(Y*800+X)*4+3]=Math.max(0,Math.min(1,(n-.28)*7))*255}
-x.putImageData(m,0,0)})();
+const bit=(i,j)=>i<0||j<0||i>199||j>89?0:d[(j*200+i)>>3]>>(7-(j*200+i)%8)&1;
+// bitmap diburamkan sedikit, diambil garis tepinya, lalu tepi itu dihaluskan
+const W=204,H=94,f=new Float32Array(W*H);
+for(let j=0;j<H;j++)for(let i=0;i<W;i++)for(let a=-1;a<2;a++)for(let c=-1;c<2;c++)f[j*W+i]+=bit(i-2+a,j-2+c)*(2-Math.abs(a))*(2-Math.abs(c))/16;
+const T=.3,titik={},sambung={};
+const potong=(a,b)=>{const k=a[0]+','+a[1]+','+b[0]+','+b[1];if(!titik[k]){const p=f[a[1]*W+a[0]],r=f[b[1]*W+b[0]],t=(T-p)/(r-p);titik[k]=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]}return k};
+for(let j=0;j<H-1;j++)for(let i=0;i<W-1;i++){const s=[[i,j],[i+1,j],[i+1,j+1],[i,j+1]],m=s.map(p=>f[p[1]*W+p[0]]>T),e=[];
+for(let n=0;n<4;n++)if(m[n]!==m[(n+1)%4]){const a=s[n],c=s[(n+1)%4];e.push(n<2?potong(a,c):potong(c,a))}
+for(let n=0;n+1<e.length;n+=2){(sambung[e[n]]??=[]).push(e[n+1]);(sambung[e[n+1]]??=[]).push(e[n])}}
+const lihat=new Set(),g=new Path2D();
+for(const awal in sambung){let k=awal,p=[];while(k&&!lihat.has(k)){lihat.add(k);p.push(titik[k]);k=sambung[k].find(n=>!lihat.has(n))}
+const n=p.length;if(n<3)continue;
+for(let u=0;u<6;u++)p=p.map((v,i)=>{const a=p[(i+n-1)%n],c=p[(i+1)%n];return[(a[0]+2*v[0]+c[0])/4,(a[1]+2*v[1]+c[1])/4]});
+const S=p.map(v=>[(v[0]-1.5)*8,(v[1]-1.5)*8]),t=(a,c)=>[(a[0]+c[0])/2,(a[1]+c[1])/2];
+g.moveTo(...t(S[n-1],S[0]));S.forEach((v,i)=>g.quadraticCurveTo(...v,...t(v,S[(i+1)%n])));g.closePath()}
+x.fillStyle='#000';x.fill(g,'evenodd')})();
 for(const[k,label]of[['n','Nama'],['j','Jabatan'],['i','Instansi'],['w','Waktu']]){if(!q.get(k))continue;
 for(const[tag,isi]of[['dt',label],['span',':'],['dd',q.get(k)]]){const e=document.createElement(tag);e.textContent=isi;document.querySelector('dl').append(e)}}</script></html>
