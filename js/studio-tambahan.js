@@ -271,3 +271,17 @@ for (const jenis of ['pointerdown', 'pointerup', 'mousedown', 'click', 'dblclick
     if (e.cancelable) e.preventDefault();
   }, { capture: true, passive: false });
 }
+
+// Balok overlay diletakkan tepat di bawah garis waktu klip
+setInterval(() => {
+  const p = document.querySelector('.studio'), bar = p?.querySelector('.bar-lapis'), tl = p?.querySelector('.timeline');
+  if (bar && tl && tl.nextElementSibling !== bar) tl.after(bar);
+}, 500);
+
+// Di bawah alat pangkas overlay: tombol menuju menu ukuran, kroma, dan titik kunci
+setInterval(() => document.querySelectorAll('.studio .bar-lapis .pangkas:not(:has(.menu-ov))').forEach(p => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'menu-ov'; b.textContent = 'Ukuran & efek';
+  b.onclick = () => [...p.closest('.studio').querySelectorAll('.alat-edit button')].find(x => x.textContent.trim() === 'Overlay')?.click();
+  p.append(b);
+}), 300);
