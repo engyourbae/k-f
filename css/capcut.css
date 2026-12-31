@@ -93,3 +93,9 @@ html.layar-penuh,html.layar-penuh body{overflow:hidden!important;overscroll-beha
 .studio .bar-lapis span.terpilih::before{left:5px}
 .studio .bar-lapis span.terpilih::after{right:5px}
 .studio .bar-lapis .menu-ov{padding:6px 10px;border-radius:8px}
+/* urutan jalur: video, teks, MP3, lalu overlay paling bawah */
+.studio .jalur{display:flex;flex-direction:column}
+.studio .jalur>.bar-lapis{order:1}
+.studio .jalur>.cc-baris{order:2}
+.studio .bar-lapis div{margin-top:2px}
+.studio:not(.pangkas-buka) .bar-lapis :is(.lapis-besar,[data-a=turun]){display:none!important}
