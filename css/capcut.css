@@ -60,3 +60,6 @@
 .studio.capcut.penuh{position:fixed;inset:0;z-index:99;display:flex;flex-direction:column;background:#000;height:100dvh}
 .studio.capcut.penuh .layar{min-height:0}
 .studio.capcut.penuh .layar canvas{width:100%;height:100%;max-height:none;object-fit:contain}
+.studio .cc-saklar::after{content:"OFF"}
+.studio.gerak .cc-saklar,.studio.gerak-ov .cc-saklar{background:#00a8c8;color:#fff}
+.studio.gerak .cc-saklar::after,.studio.gerak-ov .cc-saklar::after{content:"ON"}
