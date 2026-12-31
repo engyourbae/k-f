@@ -23,7 +23,9 @@ thread_local! {
     static BATAL: Rc<Cell<bool>> = Rc::new(Cell::new(false));
 }
 
-const PPS: f64 = 24.0;
+thread_local!(static SKALA: Cell<f64> = Cell::new(24.0));
+/// Piksel per detik di timeline (diubah dengan cubitan)
+fn pps() -> f64 { SKALA.with(Cell::get) }
 const PUTAR: &str = r##"<svg class="i"><use href="#play"/></svg>"##;
 const JEDA: &str = r#"<span class="jeda-ikon"></span>"#;
 const EFEK: [(&str, &str, &str); 5] = [("tidak", r#"<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16"/></svg>"#, "Langsung"), ("halus", r#"<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/></svg>"#, "Halus"), ("gelap", r#"<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>"#, "Gelap"), ("blur", r#"<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8" stroke-dasharray="2 3"/></svg>"#, "Blur"), ("tirai", r#"<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4zM4 9h16M4 15h16"/></svg>"#, "Tirai")];
@@ -356,7 +358,7 @@ impl St {
         let bar = q(&self.panel, ".bar-teks");
         let blok = semua(&self.panel, ".blok-teks");
         while semua(&bar, "div").len() < blok.len() { call(&bar, "append", &[el("div", &[], &[el("span", &[], &[])])]); }
-        // posisi mengikuti video: garis tengah = waktu sekarang, 1 detik = PPS piksel
+        // posisi mengikuti video: garis tengah = waktu sekarang, 1 detik = pps() piksel
         let tengah = angka(&call(&bar, "getBoundingClientRect", &[]), "width") / 2.0;
         let mut ujung: Vec<f64> = Vec::new(); // detik akhir tiap baris
         for (n, d) in semua(&bar, "div").iter().enumerate() {
@@ -368,8 +370,8 @@ impl St {
             if baris == ujung.len() { ujung.push(z); } else { ujung[baris] = z; }
             set(&get(d, "style"), "top", format!("{}px", baris * 30).as_str());
             let sp = q(d, "span");
-            let kiri = (a - self.t) * PPS;
-            let lebar = ((z - a) * PPS).max(24.0);
+            let kiri = (a - self.t) * pps();
+            let lebar = ((z - a) * pps()).max(24.0);
             set(&sp, "textContent", format!("{} · {a:.1}–{z:.1}s", val(b, ".isi")).as_str());
             set(&get(&sp, "dataset"), "n", n.to_string().as_str());
             // tulisan tetap terlihat walau awal bar sudah lewat layar
@@ -384,8 +386,8 @@ impl St {
             let jeda = num(&self.panel, ".jeda");
             let sp = q(&jalur, "span");
             set(&sp, "textContent", format!("MP3 · {} · {jeda:.1}s", str_(&lagu, "name")).as_str());
-            let kiri = (jeda - self.t) * PPS;
-            let lebar = ((total - jeda) * PPS).max(40.0);
+            let kiri = (jeda - self.t) * pps();
+            let lebar = ((total - jeda) * pps()).max(40.0);
             let tengah = angka(&call(&jalur, "getBoundingClientRect", &[]), "width") / 2.0;
             set(&get(&sp, "style"), "cssText", format!("left:calc(50% + {kiri}px);width:{lebar}px;padding-left:{}px", (-(tengah + kiri)).max(0.0) + 8.0).as_str());
         }
@@ -403,7 +405,7 @@ impl St {
         let tl = q(&self.panel, ".timeline");
         // saat dijeda, jari yang memegang kendali
         if self.main {
-            let x = (self.t * PPS).round();
+            let x = (self.t * pps()).round();
             set(&tl, "scrollLeft", x);
             set(&get(&tl, "dataset"), "x", angka(&tl, "scrollLeft").to_string().as_str());
         }
@@ -439,14 +441,14 @@ impl St {
                     call(&b, "append", &[t]);
                 }
             }
-            set(&get(&b, "style"), "width", format!("{}px", k.len() * PPS).as_str());
+            set(&get(&b, "style"), "width", format!("{}px", k.len() * pps()).as_str());
             set(&get(&b, "dataset"), "i", i.to_string().as_str());
             set(&get(&b, "dataset"), "a", "pilih");
             isi.push(b);
         }
         call(&q(&self.panel, ".timeline"), "replaceChildren", &isi);
         let tl = q(&self.panel, ".timeline");
-        let x = (self.t * PPS).round();
+        let x = (self.t * pps()).round();
         if (angka(&tl, "scrollLeft") - x).abs() > 2.0 { set(&tl, "scrollLeft", x); }
         set(&get(&tl, "dataset"), "x", angka(&tl, "scrollLeft").to_string().as_str());
         set(&q(&self.panel, ".kosong"), "hidden", n > 0);
@@ -492,7 +494,7 @@ fn geser_jalur(s: &S, tl: &JsValue) {
     let Ok(mut st) = s.try_borrow_mut() else { return };
     if !st.sentuh { return; }
     if st.main { st.jeda(); }
-    st.cari(x / PPS);
+    st.cari(x / pps());
     if st.pilih != st.aktif { st.pilih = st.aktif; st.isi_panel(); }
 }
 
@@ -746,6 +748,7 @@ fn aksi(s: &S, m: &JsValue, b: JsValue) {
                 _ => { k.kunci.clear(); k.dasar = (1.0, 0.5, 0.5); for (s, v) in [(".zoom", 1.0), (".zx", 50.0), (".zy", 50.0)] { set(&q(&panel, s), "value", v); } }
             }
             st.pilih = i;
+            status(match a.as_str() { "titik" => "Titik kunci disimpan.", "titik-hapus" => "Titik di posisi ini dihapus.", "zoom-reset" => "Zoom klip direset.", _ => "Animasi zoom dipasang." });
         }
         "m-hapus" => pasang_musik(&st, JsValue::UNDEFINED),
         _ => return,
@@ -809,7 +812,11 @@ fn ubah(s: &S, t: JsValue, selesai: bool) {
             let k = &mut st.klip[i];
             if k.kunci.is_empty() { k.dasar = nilai_z; }
             else if !aktif_kunci {
-                status("Nyalakan Titik kunci untuk mengubah zoom klip ini.");
+                let kini = zoom_di(&k.kunci, k.dasar, waktu);
+                let (f, dx, dy) = (nilai_z.0 / kini.0.max(0.01), nilai_z.1 - kini.1, nilai_z.2 - kini.2);
+                for u in k.kunci.iter_mut() { *u = (u.0, (u.1 * f).clamp(0.5, 4.0), (u.2 + dx).clamp(0.0, 1.0), (u.3 + dy).clamp(0.0, 1.0)); }
+                k.dasar = ((k.dasar.0 * f).clamp(0.5, 4.0), (k.dasar.1 + dx).clamp(0.0, 1.0), (k.dasar.2 + dy).clamp(0.0, 1.0));
+                if selesai { st.pilih = i; st.gambar_ulang(); }
             }
             else {
                 // sudah ada titik: geser slider = ubah/tambah titik di posisi ini
@@ -907,6 +914,7 @@ fn buat_editor(m: JsValue) -> S {
     pasang_balok(&s, &panel);
     pasang_usap(&s, &panel);
     RIWAYAT.with(|r| *r.borrow_mut() = (Vec::new(), 0));
+    SKALA.with(|c| c.set(24.0));
     // rekam sesaat setelah setiap ketukan, supaya tiap langkah bisa di-undo
     let y = s.clone();
     let rekam = cb(move |_| simpan_draf(&y));
@@ -1106,13 +1114,13 @@ fn pasang_geser(s: &S, panel: &JsValue) {
         // ujung yang ditahan dulu = pindahkan seluruh teks
         let mode = if !geser && mode < 4 && sekarang() - turun >= 350.0 { g.set((n, 4, x0, a, z)); 4 } else { mode };
         if mode == 6 {
-            if let Ok(mut st) = x.try_borrow_mut() { let t = (t0 - (angka(&e, "clientX") - x0) / PPS).clamp(0.0, st.total()); st.cari(t); }
+            if let Ok(mut st) = x.try_borrow_mut() { let t = (t0 - (angka(&e, "clientX") - x0) / pps()).clamp(0.0, st.total()); st.cari(t); }
             return;
         }
         let Some(b) = semua(&p, ".blok-teks").get(n).cloned() else { return };
         let Ok(st) = x.try_borrow() else { return };
         let total = st.total();
-        let d = (angka(&e, "clientX") - x0) / PPS;
+        let d = (angka(&e, "clientX") - x0) / pps();
         let (a, z) = match mode {
             2 => ((a + d).clamp(0.0, (z - 0.2).max(0.0)), z),
             3 => (a, (z + d).clamp(a + 0.2, total.max(a + 0.2))),
@@ -1152,7 +1160,7 @@ fn pasang_lapis(s: &S, panel: &JsValue) {
         if st.klip.len() < 2 { return status("Perlu minimal 2 klip untuk membuat lapisan."); }
         st.jeda();
         let r = call(&t, "getBoundingClientRect", &[]);
-        let waktu = st.t + (angka(&e, "clientX") - angka(&r, "left") - angka(&r, "width") / 2.0) / PPS;
+        let waktu = st.t + (angka(&e, "clientX") - angka(&r, "left") - angka(&r, "width") / 2.0) / pps();
         let k = st.klip.remove(i);
         let di = waktu.clamp(0.0, (st.total() - 0.2).max(0.0));
         let mut k = k; k.laju = 1.0;
@@ -1381,12 +1389,12 @@ fn pasang_usap(s: &S, panel: &JsValue) {
                 let i = q(&p, ".jeda");
                 set(&i, "step", "0.1");
                 set(&i, "max", st.total().max(15.0));
-                set(&i, "value", format!("{:.1}", (jeda + dx / PPS).clamp(0.0, (st.total() - 0.2).max(0.0))).as_str());
+                set(&i, "value", format!("{:.1}", (jeda + dx / pps()).clamp(0.0, (st.total() - 0.2).max(0.0))).as_str());
                 return;
             }
             let Ok(mut st) = x.try_borrow_mut() else { return };
             if st.main { st.jeda(); }
-            st.cari(t0 - dx / PPS);
+            st.cari(t0 - dx / pps());
             st.gambar_ulang();
         })]);
         let (g, p, c) = (usap.clone(), panel.clone(), bar.clone());
@@ -1580,6 +1588,16 @@ fn pasang_balok(s: &S, panel: &JsValue) {
     }), true.into()]);
     let y = s.clone();
     call(&global("document"), "addEventListener", &["visibilitychange".into(), cb(move |_| simpan_draf(&y))]);
+    let y = s.clone();
+    let p3 = panel.clone();
+    call(panel, "addEventListener", &["skala".into(), cb(move |_| {
+        let baru: f64 = str_(&get(&p3, "dataset"), "skala").parse().unwrap_or(24.0);
+        let Ok(mut st) = y.try_borrow_mut() else { return };
+        st.sentuh = false;
+        if st.main { st.jeda(); }
+        SKALA.with(|c| c.set(baru.clamp(24.0, 120.0)));
+        st.gambar_ulang();
+    })]);
     // ketuk klip atau penanda titik kunci: lompat tepat ke posisi itu
     let y = s.clone();
     call(panel, "addEventListener", &["click".into(), cb(move |e| {
@@ -1626,7 +1644,7 @@ fn pasang_balok(s: &S, panel: &JsValue) {
         } else if dalam(".bar-musik") {
             let jeda = num(&p, ".jeda");
             let r = call(&sasaran, "getBoundingClientRect", &[]);
-            let a = awal_potongan(((angka(&e, "clientX") - angka(&r, "left")) / PPS).max(0.0));
+            let a = awal_potongan(((angka(&e, "clientX") - angka(&r, "left")) / pps()).max(0.0));
             PILIH.with(|c| c.set((2, 0, a)));
             tujuan = jeda + a;
         } else if dalam(".bar-lapis") {
@@ -1641,7 +1659,7 @@ fn pasang_balok(s: &S, panel: &JsValue) {
     call(&js_sys::global(), "setInterval", &[cb(move |_| {
         let lagu = get(&q(&p, ".file-musik"), "berkas");
         if lagu.is_object() { crate::balok::muat(&str_(&lagu, "name")); }
-        crate::balok::tandai(&p, PPS);
+        crate::balok::tandai(&p, pps());
     }), 200.into()]);
 }
 fn sekarang() -> f64 { js_sys::Date::now() }
