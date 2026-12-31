@@ -52,3 +52,11 @@
 .studio.capcut.penuh .layar{flex:1;max-height:none}
 .studio.capcut :is(.bar-teks,.bar-musik,.bar-lapis) span.terpilih{outline:3px solid #ffcc00;outline-offset:1px;box-shadow:0 0 10px #ffcc00}
 .studio.capcut .bar-lapis span{min-height:22px;cursor:pointer}
+
+.studio .timeline .blok-klip{background-repeat:repeat-x;background-size:auto 100%}
+.studio .timeline .blok-klip canvas{display:none}
+.studio .timeline .blok-klip u{width:8px;margin-left:-4px;cursor:pointer}
+.studio .bar-teks span.terpilih,.studio .bar-musik span.terpilih,.studio .bar-lapis span.terpilih{outline:3px solid #fff;outline-offset:-3px;box-shadow:0 0 10px 2px #ffd400;filter:brightness(1.25)}
+.studio.capcut.penuh{position:fixed;inset:0;z-index:99;display:flex;flex-direction:column;background:#000;height:100dvh}
+.studio.capcut.penuh .layar{min-height:0}
+.studio.capcut.penuh .layar canvas{width:100%;height:100%;max-height:none;object-fit:contain}
