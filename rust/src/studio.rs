@@ -203,7 +203,8 @@ impl St {
     fn denyut(&mut self) {
         if let Some((i, mau)) = TUNDA.with(Cell::get) {
             if let Some(k) = self.klip.get(i) {
-                if !get(&k.video, "seeking").is_truthy() { TUNDA.with(|c| c.set(None)); set(&k.video, "currentTime", mau); }
+                let lama = LAMA.with(|c| c.replace(c.get() + 1));
+                if lama > 20 || !get(&k.video, "seeking").is_truthy() { LAMA.with(|c| c.set(0)); TUNDA.with(|c| c.set(None)); set(&k.video, "currentTime", mau); }
             }
         }
         if !get(&self.panel, "isConnected").is_truthy() { if self.main { self.jeda(); } return; }
@@ -490,8 +491,8 @@ impl St {
 fn geser_jalur(s: &S, tl: &JsValue) {
     let x = angka(tl, "scrollLeft");
     if (x - str_(&get(tl, "dataset"), "x").parse().unwrap_or(0.0)).abs() < 1.5 { return; }
-    set(&get(tl, "dataset"), "x", x.to_string().as_str());
     let Ok(mut st) = s.try_borrow_mut() else { return };
+    set(&get(tl, "dataset"), "x", x.to_string().as_str());
     if !st.sentuh { return; }
     if st.main { st.jeda(); }
     st.cari(x / pps());
@@ -895,9 +896,15 @@ fn buat_editor(m: JsValue) -> S {
     let x2 = s.clone();
     set(&tl, "onpointerdown", cb(move |e| {
         let di_tombol = call(&get(&e, "target"), "closest", &[".sambung".into()]).is_object();
-        if let Ok(mut st) = x2.try_borrow_mut() { st.sentuh = !di_tombol; }
+        if let Ok(mut st) = x2.try_borrow_mut() {
+            st.sentuh = !di_tombol;
+            if st.main && !di_tombol { st.jeda(); }
+        }
     }));
+    let (x3, t3) = (x.clone(), t2.clone());
     set(&tl, "onscroll", cb(move |_| geser_jalur(&x, &t2)));
+    // begitu geseran berhenti, samakan sekali lagi dengan garis merah
+    set(&tl, "onscrollend", cb(move |_| { set(&get(&t3, "dataset"), "x", "-99"); geser_jalur(&x3, &t3); }));
     let x = s.clone();
     let ulang = Rc::new(RefCell::new(JsValue::UNDEFINED));
     let u = ulang.clone();
@@ -1411,6 +1418,7 @@ fn pasang_usap(s: &S, panel: &JsValue) {
 }
 
 thread_local!(static TUNDA: Cell<Option<(usize, f64)>> = Cell::new(None));
+thread_local!(static LAMA: Cell<u32> = Cell::new(0));
 thread_local!(static TURUN: RefCell<(JsValue, f64)> = RefCell::new((JsValue::UNDEFINED, 0.0)));
 thread_local!(static WAKTU: Cell<f64> = Cell::new(-1.0));
 /// Overlay paling atas yang tampil di garis waktu
@@ -1596,7 +1604,10 @@ fn pasang_balok(s: &S, panel: &JsValue) {
         st.sentuh = false;
         if st.main { st.jeda(); }
         SKALA.with(|c| c.set(baru.clamp(24.0, 120.0)));
-        st.gambar_ulang();
+        for (b, k) in semua(&p3, ".blok-klip").iter().zip(&st.klip) { set(&get(b, "style"), "width", format!("{}px", k.len() * pps()).as_str()); }
+        let tl = q(&p3, ".timeline");
+        set(&tl, "scrollLeft", (st.t * pps()).round());
+        set(&get(&tl, "dataset"), "x", angka(&tl, "scrollLeft").to_string().as_str());
     })]);
     // ketuk klip atau penanda titik kunci: lompat tepat ke posisi itu
     let y = s.clone();
