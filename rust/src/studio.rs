@@ -390,7 +390,10 @@ impl St {
             let kiri = (jeda - self.t) * pps();
             let lebar = ((total - jeda) * pps()).max(40.0);
             let tengah = angka(&call(&jalur, "getBoundingClientRect", &[]), "width") / 2.0;
-            set(&get(&sp, "style"), "cssText", format!("left:calc(50% + {kiri}px);width:{lebar}px;padding-left:{}px", (-(tengah + kiri)).max(0.0) + 8.0).as_str());
+            let gaya = get(&sp, "style");
+            set(&gaya, "left", format!("calc(50% + {kiri}px)").as_str());
+            set(&gaya, "width", format!("{lebar}px").as_str());
+            set(&gaya, "paddingLeft", format!("{}px", (-(tengah + kiri)).max(0.0) + 8.0).as_str());
         }
         for i in semua(&self.panel, ".zx, .zy, .posisi") {
             let mut b = get(&i, "previousElementSibling");
@@ -1578,7 +1581,12 @@ fn balok_aksi(s: &S, panel: &JsValue, potong: bool) -> bool {
     st.jeda();
     let t = st.t;
     if jenis == 2 {
-        if potong { balok::potong((t - num(panel, ".jeda")).max(0.0)); } else { balok::buang(a); }
+        if potong {
+            let di = t - num(panel, ".jeda");
+            if di < 0.2 { status("Geser garis merah ke dalam musik, lalu tekan Bagi."); return true; }
+            balok::potong(di);
+            status(&format!("Musik dibagi di {}. Ketuk satu bagian, lalu Hapus jika mau.", jam(t)));
+        } else { balok::buang(a); }
     } else {
         if n >= st.lapis.len() { return false; }
         if potong {
