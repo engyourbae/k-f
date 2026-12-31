@@ -35,7 +35,7 @@
     const q = qrcode(0, 'Q');
     q.addData(gores
       ? new URL('ttd.html', location.href).href + '#' + new URLSearchParams({ n: nama, j: jab, i: ins, w: waktu, s: gores })
-      : `Ditandatangani oleh: ${nama}\n${jab}\n${ins}\nWaktu: ${waktu}`);
+      : `TANDA TANGAN ELEKTRONIK\n--------------------\nNama: ${nama}\nJabatan: ${jab}\nInstansi: ${ins}\nWaktu: ${waktu}`);
     q.make();
 
     const n = q.getModuleCount(), sel = Math.floor(1600 / (n + 8));
@@ -63,18 +63,37 @@
     const g = cv.getContext('2d');
     g.imageSmoothingQuality = 'high';
     g.drawImage(qr, 40, 50, 1000, 1000);
+    const garis = (x1, y1, x2, y2, tebal) => { g.strokeStyle = '#111'; g.lineWidth = tebal; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); };
+    garis(1110, 100, 1110, 1000, 6);
     g.fillStyle = '#111';
-    [['Ditandatangani secara elektronik oleh:', 280, '80px'], [nama, 450, 'bold 130px'],
-     [jab, 600, '95px'], [ins, 740, '95px'], [waktu, 880, '75px']]
-      .forEach(([t, y, f]) => { g.font = `${f} sans-serif`; g.fillText(t, 1100, y, 1860); });
+    g.font = 'bold 82px sans-serif'; g.fillText('TANDA TANGAN ELEKTRONIK', 1200, 210, 1740);
+    garis(1200, 290, 2940, 290, 4);
+    [['Nama', nama], ['Jabatan', jab], ['Instansi', ins], ['Waktu', waktu]].forEach(([label, isi], k) => {
+      const y = 440 + k * 175;
+      g.fillStyle = '#555'; g.font = '72px sans-serif'; g.fillText(label, 1200, y); g.fillText(':', 1540, y);
+      g.fillStyle = '#111'; g.font = 'bold 84px sans-serif'; g.fillText(isi, 1610, y, 1330);
+    });
+    let t = d.querySelector('[data-a=unduh-qr]');
+    const u = d.querySelector('[data-a=unduh]');
+    if (!t && u) {
+      t = document.createElement('button'); t.type = 'button'; t.dataset.a = 'unduh-qr'; t.textContent = 'Unduh QR saja';
+      u.parentElement.after(t);
+    }
+    if (u) u.textContent = 'Unduh QR + keterangan';
+    if (t) t.hidden = false;
     data = { qr: qr.toDataURL(), teks: cv.toDataURL() };
+  }
+
+  function unduh(url, nama) {
+    const a = document.createElement('a'); a.href = url; a.download = nama;
+    document.body.append(a); a.click(); a.remove();
   }
 
   function lihat() {
     const b = document.createElement('dialog');
     b.id = 'qrhd';
-    b.innerHTML = `<img alt="Pratinjau tanda tangan" src="${data.teks}"><img alt="QR untuk dipindai" src="${data.qr}"><button type="button">Tutup</button>`;
-    b.querySelector('button').onclick = () => b.remove();
+    b.innerHTML = `<img alt="Pratinjau tanda tangan" src="${data.teks}"><img alt="QR untuk dipindai" src="${data.qr}"><button type="button" data-u="qr">Unduh QR saja</button> <button type="button" data-u="teks">Unduh QR + keterangan</button> <button type="button" data-u="">Tutup</button>`;
+    b.querySelectorAll('button').forEach(t => t.onclick = () => t.dataset.u ? unduh(data[t.dataset.u], t.dataset.u === 'qr' ? 'qr-tte.png' : 'tanda-tangan.png') : b.remove());
     b.addEventListener('close', () => b.remove());
     document.body.append(b); b.showModal();
   }
@@ -84,7 +103,8 @@
     if (!t) return;
     const a = t.dataset.a, d = t.closest('#tte');
     if (a === 'qr') { e.stopImmediatePropagation(); e.preventDefault(); buat(d).catch(() => alert('QR gagal dibuat.')); }
+    else if (a === 'unduh-qr' && data) { e.stopImmediatePropagation(); unduh(data.qr, 'qr-tte.png'); }
     else if (a === 'lihat' && data && d.querySelector('canvas').width === 3000) { e.stopImmediatePropagation(); lihat(); }
-    else if (a === 'bersih') { data = null; gores = ''; const c = d.querySelector('canvas'); delete c.dataset.stempel; c.width = 900; c.height = 400; }
+    else if (a === 'bersih') { data = null; gores = ''; const t2 = d.querySelector('[data-a=unduh-qr]'); if (t2) t2.hidden = true; const u2 = d.querySelector('[data-a=unduh]'); if (u2) u2.textContent = 'Unduh PNG'; const c = d.querySelector('canvas'); delete c.dataset.stempel; c.width = 900; c.height = 400; }
   }, true);
 })();
