@@ -725,6 +725,8 @@ fn aksi(s: &S, m: &JsValue, b: JsValue) {
             let t = el("div", &[("className", "blok-teks berhalaman".into()), ("innerHTML", HTML_TEKS.into())], &[]);
             set(&q(&t, ".mulai"), "value", format!("{:.1}", st.t).as_str());
             awali(&t);
+            let lalu = call(&global("localStorage"), "getItem", &["kecilin-gaya".into()]).as_string().unwrap_or_default();
+            for (k, v) in PILIHAN_TEKS.iter().chain(&[".ukuran", ".posisi"]).zip(lalu.split('|')) { if !v.is_empty() { set(&q(&t, k), "value", v); } }
             set(&get(&t, "dataset"), "hal", "1");
             call(&q(&panel, ".daftar-teks"), "prepend", &[t.clone()]);
             pilih_teks(&panel, &t);
@@ -811,13 +813,8 @@ fn ubah(s: &S, t: JsValue, selesai: bool) {
             spawn_local(async move { for id in siap { siapkan(s.clone(), id).await; } });
         }
         "file-musik" if selesai => { let f = Array::from(&get(&t, "files")).get(0); if f.is_object() {
-            let di = st.t.clamp(0.0, (st.total() - 0.2).max(0.0));
             pasang_musik(&st, f);
-            let i = q(&st.panel, ".jeda");
-            set(&i, "step", "0.1");
-            set(&i, "max", st.total().max(15.0));
-            set(&i, "value", format!("{di:.1}").as_str());
-        } }
+        }}
         "lapis-besar" => { let n: usize = str_(&get(&t, "dataset"), "n").parse().unwrap_or(0); if let Some(l) = st.lapis.get_mut(n) { l.skala = nilai; } }
         "laju" | "vol-klip" => { let p = st.pilih; if let Some(k) = st.klip.get_mut(p) { if str_(&t, "className") == "laju" { k.laju = nilai.clamp(0.25, 3.0); } else { k.vol = nilai / 100.0; } } st.gambar_ulang(); }
         "penutup" => st.penutup = str_(&t, "value"),
@@ -1237,7 +1234,8 @@ fn pasang_teks(panel: &JsValue, teks: &Array) {
     }
 }
 
-struct Rekam { atur: Vec<(JsValue, String)>, klip: Vec<Klip>, lapis: Vec<(Klip, f64, f64, f64, f64)>, beat: Vec<f64>, kilat: bool, teks: Array, tanda: String }
+struct Rekam { musik: JsValue, setel: Vec<String>, atur: Vec<(JsValue, String)>, klip: Vec<Klip>, lapis: Vec<(Klip, f64, f64, f64, f64)>, beat: Vec<f64>, kilat: bool, teks: Array, tanda: String }
+const SETEL: [&str; 4] = [".vol-video", ".vol-musik", ".fade-masuk", ".fade-keluar"];
 thread_local!(static RIWAYAT: std::cell::RefCell<(Vec<Rc<Rekam>>, usize)> = Default::default());
 
 /// Simpan keadaan sekarang ke riwayat bila ada yang berubah
@@ -1247,13 +1245,16 @@ fn catat(st: &St) {
     let klip: Vec<_> = st.klip.iter().map(|k| (k.id, k.mulai, k.selesai, k.laju, k.vol, &k.efek, k.dasar, &k.kunci)).collect();
     // overlay bertitik kunci: posisinya ikut waktu, jadi tidak dihitung sebagai editan
     let lapis: Vec<_> = st.lapis.iter().map(|l| { let a = crate::overlay::mentah(&l.k.file); let diam = crate::overlay::baca(&l.k.file).titik.is_empty(); (l.k.id, l.di, diam.then_some((l.x, l.y, l.skala)), a) }).collect();
-    let tanda = format!("{klip:?}{lapis:?}{:?}{}{teks:?}", st.beat, st.kilat);
+    let musik = get(&q(&st.panel, ".file-musik"), "berkas");
+    let setel: Vec<String> = SETEL.iter().map(|k| val(&st.panel, k)).collect();
+    let tanda = format!("{klip:?}{lapis:?}{:?}{}{teks:?}{}{setel:?}", st.beat, st.kilat, str_(&musik, "name"));
     RIWAYAT.with(|r| {
         let mut r = r.borrow_mut();
         let (daftar, di) = &mut *r;
         if daftar.get(*di).is_some_and(|x| x.tanda == tanda) || (daftar.is_empty() && st.klip.is_empty()) { return; }
         daftar.truncate(*di + 1);
         daftar.push(Rc::new(Rekam {
+            musik, setel,
             atur: st.lapis.iter().map(|l| (l.k.file.clone(), crate::overlay::mentah(&l.k.file))).collect(),
             klip: st.klip.clone(), lapis: st.lapis.iter().map(|l| (l.k.clone(), l.di, l.x, l.y, l.skala)).collect(),
             beat: st.beat.clone(), kilat: st.kilat,
@@ -1283,6 +1284,8 @@ fn jelajah(s: &S, maju: bool) {
     for (f, a) in &x.atur { crate::overlay::pulih(f, a); }
     WAKTU.with(|w| w.set(-1.0));
     st.kilat = x.kilat;
+    if str_(&get(&q(&st.panel, ".file-musik"), "berkas"), "name") != str_(&x.musik, "name") { pasang_musik(&st, x.musik.clone()); }
+    for (k, v) in SETEL.iter().zip(&x.setel) { set(&q(&st.panel, k), "value", v.as_str()); }
     st.pilih = st.pilih.min(st.klip.len().saturating_sub(1));
     st.aktif = st.aktif.min(st.klip.len().saturating_sub(1));
     st.t = st.t.min(st.total());
@@ -1572,6 +1575,13 @@ fn balok_aksi(s: &S, panel: &JsValue, potong: bool) -> bool {
     use crate::balok::{self, PILIH};
     let (jenis, n, a) = PILIH.with(Cell::get);
     if jenis == 0 { return false; }
+    if potong && jenis != 2 {
+        let Ok(st) = s.try_borrow() else { return true };
+        let kena = if jenis == 1 {
+            semua(panel, ".blok-teks").get(n).is_some_and(|b| { let akhir = num(b, ".selesai"); st.t > num(b, ".mulai") + 0.1 && (akhir <= 0.0 || st.t < akhir - 0.1) })
+        } else { st.lapis.get(n).is_some_and(|l| st.t > l.di + 0.2 && st.t < l.di + l.k.len() - 0.2) };
+        if !kena { PILIH.with(|p| p.set((0, 0, 0.0))); return false; }
+    }
     if jenis == 1 {
         let Some(b) = semua(panel, ".blok-teks").get(n).cloned() else { return false };
         if potong { potong_teks(s, &b); } else { call(&q(&b, "[data-a=t-hapus]"), "remove", &[]); call(&b, "remove", &[]); PILIH.with(|p| p.set((0, 0, 0.0))); s.borrow_mut().gambar_ulang(); }
@@ -1636,6 +1646,14 @@ fn pasang_balok(s: &S, panel: &JsValue) {
         if call(&get(&e, "target"), "closest", &[".timeline".into()]).is_object() { return; }
         if let Ok(mut st) = y.try_borrow_mut() { st.sentuh = false; }
     }), true.into()]);
+    for jenis in ["click", "change"] {
+        call(panel, "addEventListener", &[jenis.into(), cb(|e| {
+            let blok = call(&get(&e, "target"), "closest", &[".blok-teks".into()]);
+            if !blok.is_object() { return; }
+            let v: Vec<String> = PILIHAN_TEKS.iter().chain(&[".ukuran", ".posisi"]).map(|k| val(&blok, k)).collect();
+            call(&global("localStorage"), "setItem", &["kecilin-gaya".into(), v.join("|").into()]);
+        })]);
+    }
     // ketuk klip atau penanda titik kunci: lompat tepat ke posisi itu
     let y = s.clone();
     call(panel, "addEventListener", &["click".into(), cb(move |e| {
@@ -1679,7 +1697,8 @@ fn pasang_balok(s: &S, panel: &JsValue) {
                 buka_teks(&p, nomor);
                 call(&get(&p, "classList"), "add", &["buka".into()]);
             }
-            tujuan = num(&b, ".mulai");
+            let kotak = call(&sasaran, "getBoundingClientRect", &[]);
+            tujuan = num(&b, ".mulai") + ((angka(&e, "clientX") - angka(&kotak, "left")) / pps()).max(0.0);
         } else if dalam(".bar-musik") {
             let jeda = num(&p, ".jeda");
             let r = call(&sasaran, "getBoundingClientRect", &[]);
