@@ -28,7 +28,6 @@ window.kecilinGerak = panel => {
     if (jari.size) return;
     if (ubah) el('.zoom')?.dispatchEvent(new Event('change', { bubbles: true }));
     if (panel.classList.contains('gerak-ov')) el('[data-a=ov-simpan]')?.click();
-    else if (ubah && panel.classList.contains('gerak')) el('[data-a=kunci]')?.click();
     ubah = false;
   };
   layar.addEventListener('pointerup', lepas);
