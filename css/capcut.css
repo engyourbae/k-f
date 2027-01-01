@@ -110,3 +110,8 @@ html.layar-penuh,html.layar-penuh body{overflow:hidden!important;overscroll-beha
 .studio .layar canvas{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .studio .layar canvas.dipegang{outline:3px solid #ffcc00;outline-offset:-3px}
 .studio section[data-p]>.menu-x,.studio .bar-lapis .pangkas .ov-x{position:sticky;top:0;z-index:5;flex:0 0 100%;width:100%;grid-column:1/-1;padding:10px;border-radius:10px;background:#c0392b;color:#fff;font-weight:700;border:0}
+.studio .blok-klip{position:relative;overflow:hidden}
+.studio .blok-klip .strip{position:absolute;inset:0;pointer-events:none}
+.studio .blok-klip .strip em{display:block;position:absolute;margin:0;padding:0;border:0;transform:none;border-radius:0;background-color:transparent;top:0;bottom:0;background-size:auto 100%;background-repeat:repeat-x;box-shadow:inset 1px 0 #0008}
+.studio .blok-klip>:not(.strip){z-index:1}
+.studio .bar-lapis .pangkas .ov-x{top:-12px;box-shadow:0 -12px 0 Canvas,0 6px 10px Canvas}
