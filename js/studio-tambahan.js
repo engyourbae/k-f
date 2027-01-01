@@ -356,6 +356,7 @@ addEventListener('click', e => {
   if (t && t.textContent.trim() === 'Buat kode QR' && !t.closest('.studio')) { e.preventDefault(); e.stopImmediatePropagation(); const f = Object.assign(document.createElement('iframe'), { id: 'lapis-qr', src: 'qr.html', title: 'Buat kode QR' });
     f.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;z-index:2147483000;background:var(--bg,#fff)';
     history.pushState({ qr: 1 }, '');
+    f.addEventListener('load', window.kerangka(), { once: true });
     document.body.append(f);
     document.documentElement.style.overflow = 'hidden'; }
 }, true);
@@ -487,3 +488,12 @@ setInterval(() => document.querySelectorAll('input[type=range]:not([data-ada]):n
   if (getComputedStyle(i).backgroundImage === 'none') i.classList.add('tengah'); // slider berwarna dibiarkan
   i.after(b);
 }), 300);
+
+// Kerangka berkilau: dipakai saat menu atau halaman masih dimuat
+window.kerangka = () => {
+  const k = document.createElement('div');
+  k.className = 'kerangka'; k.setAttribute('aria-label', 'Memuat'); k.innerHTML = '<i></i>'.repeat(6);
+  document.body.append(k);
+  const batas = setTimeout(() => k.remove(), 10000); // jangan sampai tertahan selamanya
+  return () => { clearTimeout(batas); k.remove(); };
+};

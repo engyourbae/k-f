@@ -70,6 +70,7 @@ async function bukaZip(file){
 function bukaHalaman(hash){
   const f = Object.assign(document.createElement('iframe'), {id:'lapis-qr', src:'h.html' + hash, allow:'camera'});
   f.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;z-index:2147483000;background:#fff';
+  if(window.kerangka) f.addEventListener('load', window.kerangka(), {once:true});
   history.pushState({qr:1}, ''); document.body.append(f);
 }
 // bagian disimpan di tempat yang sama dengan halaman pengumpul
