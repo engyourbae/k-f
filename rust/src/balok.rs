@@ -55,7 +55,7 @@ fn latar(pps: f64, pilih: Option<f64>) -> String {
 /// Tandai balok terpilih; dijalankan berkala karena bilah digambar ulang
 pub fn tandai(panel: &JsValue, pps: f64) {
     let (jenis, n, a) = PILIH.with(Cell::get);
-    for (j, s) in [(1u8, ".bar-teks span"), (3, ".bar-lapis span")] {
+    for (j, s) in [(1u8, ".bar-teks span"), (3, ".bar-lapis p>span")] {
         let semua = js_sys::Array::from(&call(panel, "querySelectorAll", &[s.into()]));
         for (i, e) in semua.iter().enumerate() { call(&get(&e, "classList"), "toggle", &["terpilih".into(), (jenis == j && i == n).into()]); }
     }

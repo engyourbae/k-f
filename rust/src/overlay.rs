@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use wasm_bindgen::JsValue;
 
 #[derive(Default, Clone)]
-pub struct Atur { pub gaya: [String; 5], pub potong: [f64; 4], pub krom: String, pub tol: f64, pub titik: Vec<[f64; 4]> }
+pub struct Atur { pub gaya: [String; 6], pub potong: [f64; 4], pub krom: String, pub tol: f64, pub titik: Vec<[f64; 4]> }
 thread_local!(static PANGKAS: RefCell<Option<JsValue>> = Default::default());
 thread_local!(static KECIL: RefCell<Option<JsValue>> = Default::default());
 
@@ -25,8 +25,8 @@ fn urai(f: &JsValue) -> Atur {
     let tol = b.next().and_then(|v| v.parse().ok()).unwrap_or(90.0);
     let mut potong = [0.0; 4];
     for t in s.split(';') { if let Some(r) = t.strip_prefix("c:") { for (i, n) in r.split(',').take(4).enumerate() { potong[i] = n.parse().unwrap_or(0.0); } } }
-    let mut gaya: [String; 5] = Default::default();
-    for t in s.split(';') { if let Some(r) = t.strip_prefix("a:") { for (i, n) in r.split(',').take(5).enumerate() { gaya[i] = n.into(); } } }
+    let mut gaya: [String; 6] = Default::default();
+    for t in s.split(';') { if let Some(r) = t.strip_prefix("a:") { for (i, n) in r.split(',').take(6).enumerate() { gaya[i] = n.into(); } } }
     let titik = b.filter(|t| !t.starts_with("c:") && !t.starts_with("a:")).filter_map(|t| {
         let v: Vec<f64> = t.split(',').filter_map(|n| n.parse().ok()).collect();
         v.try_into().ok()
@@ -93,12 +93,21 @@ fn pasang(x: &JsValue, src: &JsValue, a: &Atur, w: f64, h: f64, (mut px, mut py,
     call(x, "translate", &[cx.into(), cy.into()]);
     call(x, "rotate", &[putar.into()]);
     call(x, "translate", &[(-cx).into(), (-cy).into()]);
+    let lengkung = a.gaya[5].parse::<f64>().unwrap_or(0.0).clamp(0.0, 100.0) / 100.0 * lw.min(lh) / 2.0;
+    let bentuk = || {
+        call(x, "beginPath", &[]);
+        call(x, "roundRect", &[(cx - lw / 2.0).into(), (cy - lh / 2.0).into(), lw.into(), lh.into(), lengkung.into()]);
+    };
+    call(x, "save", &[]);
+    if lengkung > 0.0 { bentuk(); call(x, "clip", &[]); }
     tempel(x, src, w, h, (px, py, s));
+    call(x, "restore", &[]);
     let tebal: f64 = a.gaya[3].parse().unwrap_or(0.0);
     if tebal > 0.0 {
         set(x, "lineWidth", tebal * w / 1000.0);
         set(x, "strokeStyle", if a.gaya[4].is_empty() { "#ffffff" } else { a.gaya[4].as_str() });
-        call(x, "strokeRect", &[(cx - lw / 2.0).into(), (cy - lh / 2.0).into(), lw.into(), lh.into()]);
+        bentuk();
+        call(x, "stroke", &[]);
     }
     call(x, "restore", &[]);
 }

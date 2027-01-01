@@ -333,7 +333,7 @@ impl St {
             let baris: Vec<JsValue> = (0..self.lapis.len()).map(|n| el("div", &[("innerHTML", format!(r#"<p><span data-n="{n}"></span></p><div class="pangkas"><b>Pangkas</b><button type="button" class="bentuk" data-n="{n}" data-r="0">Asli</button><button type="button" class="bentuk" data-n="{n}" data-r="1">1:1</button><button type="button" class="bentuk" data-n="{n}" data-r="0.5625">9:16</button><button type="button" class="bentuk" data-n="{n}" data-r="1.7778">16:9</button><button type="button" class="bentuk" data-n="{n}" data-r="0.8">4:5</button><label>Kiri<input type="range" class="sisi" data-n="{n}" data-s="0" min="0" max="48" value="0"></label><label>Atas<input type="range" class="sisi" data-n="{n}" data-s="1" min="0" max="48" value="0"></label><label>Kanan<input type="range" class="sisi" data-n="{n}" data-s="2" min="0" max="48" value="0"></label><label>Bawah<input type="range" class="sisi" data-n="{n}" data-s="3" min="0" max="48" value="0"></label></div><input type="range" class="lapis-besar" data-n="{n}" min="5" max="300" value="{}" aria-label="Ukuran lapisan"><button type="button" data-a="turun" data-n="{n}">Kembalikan</button>"#, self.lapis[n].skala).into())], &[])).collect();
             call(&wadah, "replaceChildren", &baris);
         }
-        for (l, sp) in self.lapis.iter().zip(semua(&wadah, "span")) {
+        for (l, sp) in self.lapis.iter().zip(semua(&wadah, "p>span")) {
             set(&sp, "textContent", format!("Overlay · {:.1}s", l.k.len()).as_str());
             let css = format!("left:calc(50% + {:.1}px);width:{:.1}px", (l.di - self.t) * pps(), l.k.len() * pps());
             if str_(&get(&sp, "dataset"), "css") != css { set(&get(&sp, "style"), "cssText", css.as_str()); set(&get(&sp, "dataset"), "css", css.as_str()); }
@@ -449,6 +449,9 @@ impl St {
             }
             let b = el("button", &[("type", "button".into()), ("className", if i == self.pilih { "blok-klip dipilih" } else { "blok-klip" }.into())],
                 &[k.kecil.clone(), el("small", &[("textContent", format!("{} · {:.1}s", i + 1, k.len()).into())], &[]), el("i", &[], &[])]);
+            set(&get(&b, "dataset"), "src", str_(&k.video, "src").as_str());
+            set(&get(&b, "dataset"), "mulai", k.mulai.to_string().as_str());
+            set(&get(&b, "dataset"), "selesai", (k.mulai + k.len() * k.laju).to_string().as_str());
             if let Some(u) = call(&k.kecil, "toDataURL", &["image/jpeg".into(), 0.6.into()]).as_string() {
                 set(&get(&b, "style"), "backgroundImage", format!("url({u})").as_str());
             }
@@ -1431,6 +1434,7 @@ fn pasang_usap(s: &S, panel: &JsValue) {
 thread_local!(static TUNDA: Cell<Option<(usize, f64)>> = Cell::new(None));
 thread_local!(static LAMA: Cell<u32> = Cell::new(0));
 thread_local!(static SERET: Cell<usize> = Cell::new(usize::MAX));
+thread_local!(static GESER: Cell<(f64, f64)> = Cell::new((0.0, 0.0)));
 thread_local!(static UJUNG: Cell<(u8, f64, f64)> = Cell::new((0, 0.0, 0.0)));
 thread_local!(static TURUN: RefCell<(JsValue, f64)> = RefCell::new((JsValue::UNDEFINED, 0.0)));
 thread_local!(static WAKTU: Cell<f64> = Cell::new(-1.0));
@@ -1675,6 +1679,51 @@ fn pasang_balok(s: &S, panel: &JsValue) {
             crate::overlay::simpan(&l.k.file, &a);
         })]);
     }
+    for jenis in ["ov-turun", "ov-seret", "ov-lepas", "ov-pilih"] {
+        let y = s.clone();
+        let p = panel.clone();
+        call(panel, "addEventListener", &[jenis.into(), cb(move |_| {
+            let d = get(&p, "dataset");
+            let angka_d = |k: &str| str_(&d, k).parse::<f64>().unwrap_or(0.0);
+            let (px, py) = (angka_d("px"), angka_d("py"));
+            let Ok(mut st) = y.try_borrow_mut() else { return };
+            if jenis == "ov-turun" {
+                let (w, h) = (angka(&st.zoom, "width"), angka(&st.zoom, "height"));
+                let t = st.t;
+                let kena = (0..st.lapis.len()).rev().find(|&n| {
+                    let l = &st.lapis[n];
+                    if t < l.di || t >= l.di + l.k.len() { return false; }
+                    let (vw, vh) = (angka(&l.k.video, "videoWidth").max(angka(&l.k.video, "naturalWidth")), angka(&l.k.video, "videoHeight").max(angka(&l.k.video, "naturalHeight")));
+                    let tinggi = if vw > 0.0 && h > 0.0 { l.skala * (w / h) * (vh / vw) } else { l.skala };
+                    (px - l.x).abs() <= (l.skala / 2.0).max(6.0) && (py - l.y).abs() <= (tinggi / 2.0).max(6.0)
+                });
+                if let Some(n) = kena { GESER.with(|c| c.set((px - st.lapis[n].x, py - st.lapis[n].y))); }
+                set(&d, "kena", kena.map(|n| n.to_string()).unwrap_or_default().as_str());
+                return;
+            }
+            let n: usize = str_(&d, "kena").parse().unwrap_or(usize::MAX);
+            if n >= st.lapis.len() { return; }
+            if jenis == "ov-seret" {
+                let (ox, oy) = GESER.with(Cell::get);
+                SERET.with(|c| c.set(n));
+                st.lapis[n].x = (px - ox).clamp(0.0, 100.0);
+                st.lapis[n].y = (py - oy).clamp(0.0, 100.0);
+            } else if jenis == "ov-pilih" {
+                crate::balok::PILIH.with(|c| c.set((3, n, 0.0)));
+            } else {
+                SERET.with(|c| c.set(usize::MAX));
+                let l = &st.lapis[n];
+                let mut a = crate::overlay::baca(&l.k.file);
+                if !a.titik.is_empty() {
+                    let lokal = st.t - l.di + l.k.mulai;
+                    a.titik.retain(|k| (k[0] - lokal).abs() > 0.3);
+                    a.titik.push([lokal, l.x, l.y, l.skala]);
+                    a.titik.sort_by(|a, b| a[0].total_cmp(&b[0]));
+                    crate::overlay::simpan(&l.k.file, &a);
+                }
+            }
+        })]);
+    }
     let y = s.clone();
     call(panel, "addEventListener", &["input".into(), cb(move |e| {
         let t = get(&e, "target");
@@ -1684,7 +1733,7 @@ fn pasang_balok(s: &S, panel: &JsValue) {
         let Ok(st) = y.try_borrow() else { return };
         let Some(l) = st.lapis.get(str_(&d, "n").parse().unwrap_or(usize::MAX)) else { return };
         let mut a = crate::overlay::baca(&l.k.file);
-        a.gaya[k.parse::<usize>().unwrap_or(0).min(4)] = str_(&t, "value");
+        a.gaya[k.parse::<usize>().unwrap_or(0).min(5)] = str_(&t, "value");
         crate::overlay::simpan(&l.k.file, &a);
     }), true.into()]);
     // seret balok overlay yang terpilih untuk memindah waktunya
