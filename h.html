@@ -1,32 +1,109 @@
-<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Isi QR - Kecilin</title>
-<style>html,body{height:100%;margin:0;font:15px system-ui,sans-serif}body{display:flex;flex-direction:column;background:#fff}header{display:flex;justify-content:space-between;gap:10px;padding:8px 12px;background:#222;color:#fff;font-size:13px}header a{color:#7fe3f5}iframe{flex:1;border:0;width:100%}img{max-width:100%;margin:auto}</style>
-<header><span>Isi dari kode QR, dibuat oleh pengguna</span><a href="./">Buka Kecilin</a></header>
+<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Isi QR - Kecilin</title>
+<link rel="stylesheet" href="css/style.css">
+<script>try{const t=localStorage.getItem('theme');document.documentElement.dataset.theme=t||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light')}catch{}</script>
+<style>body{margin:0;padding-bottom:30px}.atas{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 16px}.atas b{font-size:1.3rem}.atas a{width:auto;text-decoration:none;font-weight:700;color:inherit;border:2px solid var(--ink);border-radius:12px;padding:8px 14px;background:var(--card)}main{max-width:480px;margin:auto;padding:0 16px}.kartu{background:var(--card);border:2px solid var(--ink);border-radius:18px;box-shadow:3px 4px 0 var(--ink);padding:16px;margin:12px 0;text-align:center}.kartu button{width:100%;margin-top:12px}#petak{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;max-height:32vh;overflow:auto;margin-top:12px}#petak span{min-width:38px;padding:8px 0;border:2px dashed var(--ink);border-radius:10px;font-weight:700}#petak span.ada{border-style:solid;background:#3d7a57;color:#fff}progress{width:100%;height:14px}video{width:100%;border-radius:14px;margin-top:12px;background:#000}[hidden]{display:none!important}
+body.tampil{display:flex;flex-direction:column;height:100dvh;padding:0;background:#fff}body.tampil main{display:none}body.tampil .atas{padding:8px 12px;border-bottom:2px solid #222}iframe{flex:1;border:0;width:100%;background:#fff}img.foto{max-width:100%;margin:auto}</style>
+<div class="atas"><b>kecilin</b><a href="./">Buka aplikasi</a></div>
+<main hidden><div class="kartu"><h2 id="judul">Kumpulkan bagian QR</h2><p id="info"></p><progress id="maju" value="0" max="1"></progress><div id="petak"></div></div>
+<div class="kartu"><button type="button" class="main" id="kamera">Pindai dengan kamera</button><video id="video" playsinline muted hidden></video><button type="button" id="henti" hidden>Tutup kamera</button>
+<button type="button" id="unggah">Unggah foto QR</button><input type="file" id="berkas" accept="image/*" multiple hidden><p id="pesan" aria-live="polite">Bisa pilih banyak foto sekaligus.</p></div></main>
+<script src="vendor/jsQR.js"></script>
 <script>
-addEventListener('hashchange',()=>location.reload());
-(async()=>{
-  const q=new URLSearchParams(location.hash.slice(1)),dari=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
-  if(q.get('i')){const img=new Image();img.src=URL.createObjectURL(new Blob([dari(q.get('i'))],{type:'image/webp'}));img.style.width='min(100%,640px)';document.body.append(img);return}
-  let data=q.get('h');
-  // format padat (#a=): dibaca mentah, karena tanda + tidak boleh berubah jadi spasi
-  let padat=null;
-  if(location.hash.startsWith('#a=')){
-    const ABJAD='0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ$*+-./:',t=decodeURIComponent(location.hash.slice(3)).toUpperCase().replace(/Z$/,''),hasil=[];
-    // Z juga huruf abjad, jadi hanya penutup paling akhir yang dibuang
-    for(let i=0;i<t.length;i+=3){const p=t.slice(i,i+3);let n=0;for(let k=p.length-1;k>=0;k--)n=n*43+ABJAD.indexOf(p[k]);if(p.length===3)hasil.push(n>>8,n&255);else hasil.push(n)}
-    padat=new Uint8Array(hasil);
-  }
-  if(q.get('m')){ // satu bagian dari HTML panjang: simpan, jalankan kalau sudah lengkap
-    const [id,i,n,potong]=q.get('m').split('.'),jumlah=+n,kunci=k=>`qrb:${id}:${k}`;
-    const info=document.createElement('p');info.style.cssText='padding:20px;text-align:center;font-size:18px;line-height:1.6';document.body.append(info);
-    try{localStorage.setItem(kunci(+i),potong)}catch{info.textContent='Penyimpanan browser penuh atau dimatikan, bagian ini tidak bisa disimpan.';return}
-    const kurang=()=>[...Array(jumlah).keys()].map(k=>k+1).filter(k=>!localStorage.getItem(kunci(k)));
-    const tulis=()=>info.textContent=`Bagian ${i} tersimpan (${jumlah-kurang().length} dari ${jumlah}). Pindai lagi bagian: ${kurang().join(', ')}`;
-    if(kurang().length){tulis();await new Promise(ok=>addEventListener('storage',()=>kurang().length?tulis():ok()))}
-    data=[...Array(jumlah).keys()].map(k=>localStorage.getItem(kunci(k+1))).join('');info.remove();
-  }
-  if(!data&&!padat)return;
-  const isi=await new Response(new Blob([padat||dari(data)]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+const $=id=>document.getElementById(id);
+const dari=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+const BAGIAN=/#m=([a-z0-9]+)\.(\d+)\.(\d+)\.([\w-]+)/;
+let id,jumlah,aliran,timer,selesai=false;
+const kunci=k=>`qrb:${id}:${k}`,ada=new Map();
+const ambil=k=>ada.get(k)||(()=>{try{return localStorage.getItem(kunci(k))}catch{return null}})();
+
+async function jalankan(byte){
+  const isi=await new Response(new Blob([byte]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+  document.body.classList.add('tampil');
   // dikurung: skrip jalan, tapi tidak bisa membaca data aplikasi
   const f=document.createElement('iframe');f.sandbox='allow-scripts allow-forms allow-modals allow-popups';f.srcdoc=isi;document.body.append(f);
+}
+function tulis(){
+  const nomor=[...Array(jumlah).keys()].map(k=>k+1),punya=nomor.filter(ambil);
+  $('info').textContent=`${punya.length} dari ${jumlah} bagian terkumpul`;$('maju').max=jumlah;$('maju').value=punya.length;
+  $('petak').replaceChildren(...nomor.map(k=>Object.assign(document.createElement('span'),{textContent:k,className:punya.includes(k)?'ada':''})));
+  if(punya.length===jumlah&&!selesai){selesai=true;matikan();jalankan(dari(nomor.map(ambil).join('')))}
+}
+// hasil: true bila ini bagian yang cocok
+function terima(teks){
+  const m=BAGIAN.exec(teks);
+  if(!m||m[1]!==id||+m[2]<1||+m[2]>jumlah)return false;
+  ada.set(+m[2],m[4]);try{localStorage.setItem(kunci(+m[2]),m[4])}catch{}
+  return true;
+}
+const detektor='BarcodeDetector' in window?new BarcodeDetector({formats:['qr_code']}):null;
+// baca semua QR dalam satu gambar (foto lembar cetak bisa berisi banyak)
+async function baca(kanvas){
+  const hasil=new Set();
+  if(detektor)try{for(const r of await detektor.detect(kanvas))hasil.add(r.rawValue)}catch{}
+  const x=kanvas.getContext('2d',{willReadFrequently:true});
+  for(let i=0;i<20;i++){
+    const r=jsQR(x.getImageData(0,0,kanvas.width,kanvas.height).data,kanvas.width,kanvas.height);
+    if(!r)break;
+    hasil.add(r.data);
+    const p=Object.values(r.location).filter(v=>v&&'x' in v),xs=p.map(v=>v.x),ys=p.map(v=>v.y);
+    x.fillStyle='#fff';x.fillRect(Math.min(...xs)-4,Math.min(...ys)-4,Math.max(...xs)-Math.min(...xs)+8,Math.max(...ys)-Math.min(...ys)+8);
+  }
+  return [...hasil];
+}
+function kanvasDari(sumber,w,h,batas){
+  const k=Math.min(1,batas/Math.max(w,h)),c=Object.assign(document.createElement('canvas'),{width:w*k|0,height:h*k|0});
+  c.getContext('2d',{willReadFrequently:true}).drawImage(sumber,0,0,c.width,c.height);return c;
+}
+// potong lembar menjadi kotak-kotak, dipakai kalau pembacaan utuh tidak menemukan semuanya
+async function bacaFoto(file){
+  const g=await createImageBitmap(file),semua=new Set();
+  for(const t of await baca(kanvasDari(g,g.width,g.height,2400)))semua.add(t);
+  const kolom=Math.round(g.width/790),baris=Math.round(g.height/850);
+  if(kolom>=2&&baris>=1&&semua.size<kolom*baris)for(let y=0;y<baris;y++)for(let x=0;x<kolom;x++){
+    const w=g.width/kolom,h=g.height/baris,c=Object.assign(document.createElement('canvas'),{width:w|0,height:h|0});
+    c.getContext('2d',{willReadFrequently:true}).drawImage(g,x*w,y*h,w,h,0,0,c.width,c.height);
+    for(const t of await baca(c))semua.add(t);
+  }
+  return [...semua];
+}
+function matikan(){clearTimeout(timer);aliran?.getTracks().forEach(t=>t.stop());aliran=null;$('video').hidden=$('henti').hidden=true;$('kamera').hidden=false}
+async function putar(){
+  if(!aliran)return;
+  const v=$('video');
+  if(v.videoWidth)for(const t of await baca(kanvasDari(v,v.videoWidth,v.videoHeight,1280))){
+    if(terima(t)){navigator.vibrate?.(60);$('pesan').textContent=`Bagian ${BAGIAN.exec(t)[2]} masuk.`;tulis()}
+    else $('pesan').textContent='QR itu bukan bagian dari kumpulan ini.';
+  }
+  if(aliran)timer=setTimeout(putar,250);
+}
+$('kamera').onclick=async()=>{try{
+  aliran=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1920},height:{ideal:1080}}});
+  const v=$('video');v.srcObject=aliran;v.hidden=$('henti').hidden=false;$('kamera').hidden=true;await v.play();putar();
+}catch{matikan();$('pesan').textContent='Kamera tidak bisa dibuka. Izinkan kamera, atau unggah foto QR.'}};
+$('henti').onclick=matikan;
+$('unggah').onclick=()=>$('berkas').click();
+$('berkas').onchange=async e=>{
+  const daftar=[...e.target.files];e.target.value='';let cocok=0,gagal=0;
+  for(const [i,f] of daftar.entries()){
+    $('pesan').textContent=`Membaca foto ${i+1} dari ${daftar.length}...`;
+    try{const t=await bacaFoto(f),n=t.filter(terima).length;cocok+=n;if(!n)gagal++}catch{gagal++}
+    tulis();if(selesai)return;
+  }
+  $('pesan').textContent=`${cocok} QR terbaca.${gagal?` ${gagal} foto tidak terbaca atau bukan bagian kumpulan ini.`:''}`;
+};
+addEventListener('hashchange',()=>location.reload());
+addEventListener('storage',()=>{if(id&&!selesai)tulis()});
+(()=>{
+  const q=new URLSearchParams(location.hash.slice(1));
+  if(q.get('i')){const img=new Image();img.className='foto';img.src=URL.createObjectURL(new Blob([dari(q.get('i'))],{type:'image/webp'}));document.body.append(img);return}
+  if(location.hash.startsWith('#a=')){ // format padat: dibaca mentah, tanda + tidak boleh jadi spasi
+    const ABJAD='0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ$*+-./:',t=decodeURIComponent(location.hash.slice(3)).toUpperCase().replace(/Z$/,''),hasil=[];
+    for(let i=0;i<t.length;i+=3){const p=t.slice(i,i+3);let n=0;for(let k=p.length-1;k>=0;k--)n=n*43+ABJAD.indexOf(p[k]);if(p.length===3)hasil.push(n>>8,n&255);else hasil.push(n)}
+    return jalankan(new Uint8Array(hasil));
+  }
+  if(q.get('h'))return jalankan(dari(q.get('h')));
+  const m=BAGIAN.exec(location.hash);
+  if(!m)return;
+  id=m[1];jumlah=+m[3];document.querySelector('main').hidden=false;terima(location.hash);tulis();
 })();
 </script></html>
