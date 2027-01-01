@@ -106,3 +106,7 @@ html.layar-penuh,html.layar-penuh body{overflow:hidden!important;overscroll-beha
 .studio.capcut.buka section[data-p=overlay]:not([hidden]){position:fixed;left:0;right:0;bottom:0;z-index:80;max-height:42vh;overflow-y:auto;background:Canvas;color:CanvasText;padding:12px 14px;border-radius:16px 16px 0 0;box-shadow:0 -4px 20px #0006}
 .studio .bar-lapis .pangkas span{position:static!important;width:auto!important;height:auto!important;background:none!important;color:inherit!important;line-height:normal!important;padding:0!important;box-shadow:none!important}
 .studio.pangkas-buka .bar-lapis div:has(>p>span.terpilih)>.pangkas label{display:flex;align-items:center;gap:6px}
+.studio{touch-action:pan-x pan-y}
+.studio .layar canvas{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.studio .layar canvas.dipegang{outline:3px solid #ffcc00;outline-offset:-3px}
+.studio section[data-p]>.menu-x,.studio .bar-lapis .pangkas .ov-x{position:sticky;top:0;z-index:5;flex:0 0 100%;width:100%;grid-column:1/-1;padding:10px;border-radius:10px;background:#c0392b;color:#fff;font-weight:700;border:0}
