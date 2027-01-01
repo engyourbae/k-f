@@ -1788,7 +1788,7 @@ fn pasang_balok(s: &S, panel: &JsValue) {
             let Some(b) = semua(&p, ".blok-teks").get(nomor).cloned() else { return };
             PILIH.with(|c| c.set((1, nomor, 0.0)));
             let (lalu, siapa) = KETUK.with(|k| k.replace((sekarang(), nomor)));
-            if siapa == nomor && sekarang() - lalu < 400.0 {
+            if siapa == nomor && sekarang() - lalu < 550.0 {
                 buka_teks(&p, nomor);
                 call(&get(&p, "classList"), "add", &["buka".into()]);
             }
@@ -1800,7 +1800,7 @@ fn pasang_balok(s: &S, panel: &JsValue) {
             let a = awal_potongan(((angka(&e, "clientX") - angka(&r, "left")) / pps()).max(0.0));
             PILIH.with(|c| c.set((2, 0, a)));
             let (lalu, siapa) = KETUK.with(|k| k.replace((sekarang(), usize::MAX)));
-            if siapa == usize::MAX && sekarang() - lalu < 400.0 {
+            if siapa == usize::MAX && sekarang() - lalu < 550.0 {
                 call(&q(&p, ".alat-edit [data-tab=musik]"), "click", &[]);
                 call(&q(&p, "[data-p=musik] .hal-tab [data-val=\"1\"]"), "click", &[]);
                 call(&get(&p, "classList"), "add", &["buka".into()]);
@@ -1815,7 +1815,7 @@ fn pasang_balok(s: &S, panel: &JsValue) {
             let kotak = call(&sasaran, "getBoundingClientRect", &[]);
             tujuan = l.di + ((angka(&e, "clientX") - angka(&kotak, "left")) / pps()).clamp(0.0, (l.k.len() - 0.05).max(0.0));
             let (lalu, siapa) = KETUK.with(|k| k.replace((sekarang(), 10000 + nomor)));
-            call(&get(&p, "classList"), "toggle", &["pangkas-buka".into(), (siapa == 10000 + nomor && sekarang() - lalu < 400.0).into()]);
+            call(&get(&p, "classList"), "toggle", &["pangkas-buka".into(), (siapa == 10000 + nomor && sekarang() - lalu < 550.0).into()]);
         } else { return; }
         if let Ok(mut st) = x.try_borrow_mut() { st.jeda(); let t = (tujuan + 0.01).min(st.total()); st.cari(t); st.gambar_ulang(); };
     })]);
