@@ -113,6 +113,8 @@ $('berkas').onchange=async e=>{
   }
   $('pesan').textContent=`${cocok} QR terbaca.${gagal?` ${gagal} foto tidak terbaca atau bukan bagian kumpulan ini.`:''}`;
 };
+// dibuka di dalam aplikasi: "Buka aplikasi" cukup menutup lapisan ini
+document.querySelector('.atas a').onclick=e=>{if(parent!==window){e.preventDefault();parent.history.back()}};
 addEventListener('hashchange',()=>location.reload());
 addEventListener('storage',()=>{if(id&&!selesai)tulis()});
 (()=>{
