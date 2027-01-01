@@ -7,6 +7,14 @@ addEventListener('hashchange',()=>location.reload());
   const q=new URLSearchParams(location.hash.slice(1)),dari=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
   if(q.get('i')){const img=new Image();img.src=URL.createObjectURL(new Blob([dari(q.get('i'))],{type:'image/webp'}));img.style.width='min(100%,640px)';document.body.append(img);return}
   let data=q.get('h');
+  // format padat (#a=): dibaca mentah, karena tanda + tidak boleh berubah jadi spasi
+  let padat=null;
+  if(location.hash.startsWith('#a=')){
+    const ABJAD='0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ$*+-./:',t=decodeURIComponent(location.hash.slice(3)).toUpperCase().replace(/Z$/,''),hasil=[];
+    // Z juga huruf abjad, jadi hanya penutup paling akhir yang dibuang
+    for(let i=0;i<t.length;i+=3){const p=t.slice(i,i+3);let n=0;for(let k=p.length-1;k>=0;k--)n=n*43+ABJAD.indexOf(p[k]);if(p.length===3)hasil.push(n>>8,n&255);else hasil.push(n)}
+    padat=new Uint8Array(hasil);
+  }
   if(q.get('m')){ // satu bagian dari HTML panjang: simpan, jalankan kalau sudah lengkap
     const [id,i,n,potong]=q.get('m').split('.'),jumlah=+n,kunci=k=>`qrb:${id}:${k}`;
     const info=document.createElement('p');info.style.cssText='padding:20px;text-align:center;font-size:18px;line-height:1.6';document.body.append(info);
@@ -16,8 +24,8 @@ addEventListener('hashchange',()=>location.reload());
     if(kurang().length){tulis();await new Promise(ok=>addEventListener('storage',()=>kurang().length?tulis():ok()))}
     data=[...Array(jumlah).keys()].map(k=>localStorage.getItem(kunci(k+1))).join('');info.remove();
   }
-  if(!data)return;
-  const isi=await new Response(new Blob([dari(data)]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+  if(!data&&!padat)return;
+  const isi=await new Response(new Blob([padat||dari(data)]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
   // dikurung: skrip jalan, tapi tidak bisa membaca data aplikasi
   const f=document.createElement('iframe');f.sandbox='allow-scripts allow-forms allow-modals allow-popups';f.srcdoc=isi;document.body.append(f);
 })();
