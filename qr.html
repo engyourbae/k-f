@@ -106,6 +106,7 @@ function simpanFile(blob,nama){const href=URL.createObjectURL(blob),a=Object.ass
 const db=new Promise(ok=>{const r=indexedDB.open('kecilin-qr-riwayat',1);r.onupgradeneeded=()=>r.result.createObjectStore('zip',{keyPath:'id'});r.onsuccess=()=>ok(r.result);r.onerror=()=>ok(null)});
 const toko=async(mode,aksi)=>{const d=await db;if(!d)return;return new Promise((ok,gagal)=>{const t=d.transaction('zip',mode),r=aksi(t.objectStore('zip'));t.oncomplete=()=>ok(r.result);t.onerror=t.onabort=()=>gagal(t.error)})};
 async function tampilRiwayat(){
+  if(!$('daftarZip').children.length){$('riwayat').hidden=false;$('daftarZip').innerHTML='<div class="kilau"><i></i><i></i></div>'}
   const semua=((await toko('readonly',s=>s.getAll()))||[]).reverse();
   $('riwayat').hidden=!semua.length;
   $('daftarZip').replaceChildren(...semua.map(z=>{
