@@ -115,3 +115,9 @@ html.layar-penuh,html.layar-penuh body{overflow:hidden!important;overscroll-beha
 .studio .blok-klip .strip em{display:block;position:absolute;margin:0;padding:0;border:0;transform:none;border-radius:0;background-color:transparent;top:0;bottom:0;background-size:auto 100%;background-repeat:repeat-x;box-shadow:inset 1px 0 #0008}
 .studio .blok-klip>:not(.strip){z-index:1}
 .studio .bar-lapis .pangkas .ov-x{top:-12px;box-shadow:0 -12px 0 Canvas,0 6px 10px Canvas}
+input[type=range].tengah{flex:1 1 110px;min-width:110px;background-image:linear-gradient(var(--ink,#222),var(--ink,#222));background-size:3px 100%;background-position:center;background-repeat:no-repeat}
+button.awal{display:inline-flex;flex:0 0 auto;width:32px;min-width:32px;height:32px;min-height:32px;margin:0;padding:0;align-items:center;justify-content:center;border-radius:8px;box-shadow:none}
+.studio .bar-lapis .pangkas label{flex:1 1 100%}
+.studio button svg,.studio label svg{vertical-align:middle}
+label>input[type=range].tengah+button.awal,input[type=range]+button.awal{vertical-align:middle;margin-left:6px}
+label:has(>input[type=range]+button.awal){display:flex;flex-wrap:wrap;align-items:center}
