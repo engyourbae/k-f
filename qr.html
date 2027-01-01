@@ -1,15 +1,15 @@
 <!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Buat kode QR - Kecilin</title>
 <link rel="stylesheet" href="css/style.css">
 <script>try{const t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t;else if(matchMedia('(prefers-color-scheme:dark)').matches)document.documentElement.dataset.theme='dark'}catch{}</script>
-<style>body{padding-bottom:30px}main{max-width:480px;margin:auto;padding:0 16px}.kartu{background:var(--card);border:2px solid var(--ink);border-radius:18px;box-shadow:3px 4px 0 var(--ink);padding:16px;margin:14px 0}label{display:block;margin:14px 0 6px;font-weight:700}label:first-child{margin-top:0}button{width:100%;margin:12px 0 0}.kembali{display:inline-flex;width:auto;text-decoration:none}input[type=file]{width:100%;padding:12px;border:2px dashed var(--ink);border-radius:12px;font:inherit}input[type=file]::file-selector-button{font:700 .9rem system-ui;margin-right:10px;padding:8px 12px;border:2px solid #222;border-radius:10px;background:var(--yellow);color:#222}#hasil{display:block;width:100%;margin-top:14px;border:2px solid #222;border-radius:12px;background:#fff}p{font-size:14px;opacity:.75}#pickList button{margin-top:8px}[hidden]{display:none!important}</style>
+<style>body{padding-bottom:30px}main{max-width:480px;margin:auto;padding:0 16px}.kartu{background:var(--card);border:2px solid var(--ink);border-radius:18px;box-shadow:3px 4px 0 var(--ink);padding:16px;margin:14px 0}label{display:block;margin:14px 0 6px;font-weight:700}label:first-child{margin-top:0}button{width:100%;margin:12px 0 0}.kembali{display:inline-flex;width:auto;text-decoration:none}input[type=file]{width:100%;padding:12px;border:2px dashed var(--ink);border-radius:12px;font:inherit}input[type=file]::file-selector-button{font:700 .9rem system-ui;margin-right:10px;padding:8px 12px;border:2px solid #222;border-radius:10px;background:var(--yellow);color:#222}#hasil{display:block;width:100%;margin-top:14px;border:2px solid #222;border-radius:12px;background:#fff}p{font-size:14px;opacity:.75}#pickList button{margin-top:8px}#halaman{display:flex;gap:10px;align-items:center;justify-content:space-between}#halaman button{width:auto}[hidden]{display:none!important}</style>
 <main><p><a class="btn kembali" href="./"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4M10 6l-6 6 6 6"/></svg> Kembali</a></p><h2>Buat kode QR</h2><div class="kartu">
 <label>Isi QR</label><button type="button" id="pilih">Link atau teks <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button><select id="jenis" hidden><option value="teks">Link atau teks</option><option value="html">HTML (langsung jalan saat discan)</option><option value="foto">Foto</option><option value="media">Video atau musik</option></select>
 <div data-j="teks"><label>Link atau teks</label><textarea id="teks" rows="3"></textarea></div>
-<div data-j="html" hidden><label>Ketik HTML</label><textarea id="html" rows="7" spellcheck="false"></textarea><label>atau unggah file HTML</label><input id="fhtml" type="file" accept=".html,.htm,text/html"><p>Muat sekitar 1 sampai 4 halaman teks kode kecil. File besar tidak bisa masuk ke QR.</p></div>
+<div data-j="html" hidden><label>Ketik HTML</label><textarea id="html" rows="7" spellcheck="false"></textarea><label>atau unggah file HTML</label><input id="fhtml" type="file" accept=".html,.htm,text/html"><p>HTML panjang otomatis dipecah menjadi beberapa QR (paling banyak 30). Semua bagian dipindai dengan browser yang sama, urutannya bebas, lalu halamannya jalan sendiri.</p></div>
 <div data-j="foto" hidden><label>Pilih foto</label><input id="foto" type="file" accept="image/*"><p>Foto disimpan di dalam QR, jadi diperkecil sekali (hasilnya buram). Untuk foto tajam, unggah ke Drive lalu tempel link-nya.</p></div>
 <div data-j="media" hidden><label>Tempel link video atau musik</label><textarea id="media" rows="3" placeholder="https://..."></textarea><p>File video dan musik terlalu besar untuk disimpan di QR. Unggah dulu ke Google Drive atau YouTube, atur bisa dilihat siapa saja, lalu tempel link-nya.</p></div>
 <label>Logo brand atau instansi di tengah (opsional)</label><input id="logo" type="file" accept="image/*">
-<button id="buat" class="main">Buat QR</button><img id="hasil" alt="Kode QR" hidden><button id="unduh" hidden>Unduh QR</button></div></main><dialog id="pick"><h3>Pilih isi QR</h3><div id="pickList"></div><button type="button" id="batal"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg> Tutup</button></dialog>
+<button id="buat" class="main">Buat QR</button><img id="hasil" alt="Kode QR" hidden><div id="halaman" hidden><button type="button" id="sebelum">Sebelumnya</button><b id="ke"></b><button type="button" id="sesudah">Berikutnya</button></div><button id="unduh" hidden>Unduh QR</button></div></main><dialog id="pick"><h3>Pilih isi QR</h3><div id="pickList"></div><button type="button" id="batal"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg> Tutup</button></dialog>
 <script src="vendor/qrcode.js"></script>
 <script>
 const $=id=>document.getElementById(id);
@@ -36,20 +36,50 @@ async function fotoKeLink(file,adaLogo){
   }
   throw new Error('Foto ini tidak bisa dimuat ke QR.');
 }
-$('buat').onclick=async()=>{try{
-  const j=$('jenis').value,logo=$('logo').files[0];let isi;
-  if(j==='foto'){if(!$('foto').files[0])return alert('Pilih foto dulu.');isi=await fotoKeLink($('foto').files[0],!!logo)}
-  else{
-    isi=$(j).value.trim();if(!isi)return alert('Isinya masih kosong.');
-    if(j==='html')isi=halaman('h',b64(new Uint8Array(await new Response(new Blob([isi]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer())));
-  }
-  const hasil=kode(isi,!!logo);if(!hasil)return alert('Isinya terlalu panjang untuk satu QR'+(logo?' dengan logo. Coba tanpa logo atau perpendek.':'. Perpendek dulu.'));
-  const {q,tingkat}=hasil,n=q.getModuleCount(),sel=Math.max(4,Math.floor(1600/(n+8))),c=Object.assign(document.createElement('canvas'),{width:sel*(n+8),height:sel*(n+8)}),x=c.getContext('2d');
+let daftar=[],ke=0,lembar='';
+const tampil=()=>{$('hasil').src=daftar[ke];$('ke').textContent=`Bagian ${ke+1} dari ${daftar.length}`;$('hasil').hidden=$('unduh').hidden=false;$('halaman').hidden=daftar.length<2;$('unduh').textContent=daftar.length<2?'Unduh QR':'Unduh semua QR'};
+$('sebelum').onclick=()=>{ke=(ke+daftar.length-1)%daftar.length;tampil()};
+$('sesudah').onclick=()=>{ke=(ke+1)%daftar.length;tampil()};
+const bersih=()=>{$('hasil').hidden=$('unduh').hidden=$('halaman').hidden=true};
+$('jenis').addEventListener('change',bersih);
+async function gambarQR({q,tingkat},logo){
+  const n=q.getModuleCount(),sel=Math.max(4,Math.floor(1600/(n+8))),c=Object.assign(document.createElement('canvas'),{width:sel*(n+8),height:sel*(n+8)}),x=c.getContext('2d');
   x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.fillStyle='#000';
   for(let r=0;r<n;r++)for(let k=0;k<n;k++)if(q.isDark(r,k))x.fillRect((k+4)*sel,(r+4)*sel,sel,sel);
   if(logo){const img=await createImageBitmap(logo),s=Math.round(n*sel*(tingkat==='H'?.22:.16)),o=(c.width-s)/2,k=Math.min(s/img.width,s/img.height),w=img.width*k,h=img.height*k;
     x.fillStyle='#fff';x.fillRect(o-sel,o-sel,s+2*sel,s+2*sel);x.imageSmoothingQuality='high';x.drawImage(img,(c.width-w)/2,(c.height-h)/2,w,h)}
-  $('hasil').src=c.toDataURL('image/png');$('hasil').hidden=$('unduh').hidden=false;
+  return c;
+}
+$('buat').onclick=async()=>{try{
+  const j=$('jenis').value,logo=$('logo').files[0];let isi,potongan;
+  if(j==='foto'){if(!$('foto').files[0])return alert('Pilih foto dulu.');isi=await fotoKeLink($('foto').files[0],!!logo)}
+  else{
+    isi=$(j).value.trim();if(!isi)return alert('Isinya masih kosong.');
+    // alamat tanpa https:// (mis. google.com) dilengkapi, supaya kamera langsung membukanya sebagai link
+    if((j==='teks'||j==='media')&&/^(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)*\.(com|id|net|org|co|io|app|me|be|ly|gl)([\/?#]\S*)?$/i.test(isi))isi='https://'+isi;
+    if(j==='html'){
+      const data=b64(new Uint8Array(await new Response(new Blob([isi]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer()));
+      isi=halaman('h',data);
+      // terlalu panjang untuk satu QR yang mudah dipindai: pecah
+      const muat=logo?900:1300;
+      if(isi.length>muat){
+        const n=Math.ceil(data.length/(muat-100));
+        if(n>30)return alert(`HTML ini butuh ${n} QR (batas 30). Perpendek dulu atau buang gambar yang tertanam.`);
+        const id=Math.random().toString(36).slice(2,8),per=Math.ceil(data.length/n);
+        potongan=Array.from({length:n},(_,i)=>halaman('m',`${id}.${i+1}.${n}.${data.slice(i*per,(i+1)*per)}`));
+      }
+    }
+  }
+  const kanvas=[];
+  for(const p of potongan||[isi]){const h=kode(p,!!logo);if(!h)return alert('Isinya terlalu panjang untuk QR'+(logo?' dengan logo.':'.'));kanvas.push(await gambarQR(h,logo))}
+  daftar=kanvas.map(c=>c.toDataURL('image/png'));ke=0;lembar=daftar[0];
+  if(kanvas.length>1){ // satu gambar berisi semua bagian, untuk dicetak
+    const kolom=kanvas.length<=4?2:3,s=700,t=790,c=Object.assign(document.createElement('canvas'),{width:kolom*t,height:Math.ceil(kanvas.length/kolom)*(t+60)}),x=c.getContext('2d');
+    x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.fillStyle='#000';x.font='bold 40px sans-serif';x.textAlign='center';x.imageSmoothingEnabled=false;
+    kanvas.forEach((k,i)=>{const X=(i%kolom)*t,Y=Math.floor(i/kolom)*(t+60);x.drawImage(k,X+(t-s)/2,Y+45,s,s);x.fillText(`Bagian ${i+1} dari ${kanvas.length}`,X+t/2,Y+t+20)});
+    lembar=c.toDataURL('image/png');
+  }
+  tampil();
 }catch(e){alert(e.message||'QR gagal dibuat.')}};
-$('unduh').onclick=()=>{const a=Object.assign(document.createElement('a'),{href:$('hasil').src,download:'qr-kecilin.png'});document.body.append(a);a.click();a.remove()};
+$('unduh').onclick=()=>{const a=Object.assign(document.createElement('a'),{href:lembar,download:'qr-kecilin.png'});document.body.append(a);a.click();a.remove()};
 </script></html>
