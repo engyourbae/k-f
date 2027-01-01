@@ -12,8 +12,8 @@ const HTML: &str = r##"<div class="atas"><b>Latar Foto</b><span class="lapor" ar
 <div class="lf-warna"><input type="color" class="warna" value="#d81f26" aria-label="Warna bebas"></div>
 <div class="alat-edit"><label class="lf-tombol"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg><small>Foto/PDF</small><input type="file" class="f" accept="image/*,.svg,.pdf" multiple hidden></label>
 <button type="button" data-l="hapus"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20L15 9M15 4v2M20 9h-2M19 5l-1.5 1.5"/></svg><small>Hapus BG</small></button>
-<button type="button" data-l="urung"><b>↶</b><small>Undo</small></button>
-<button type="button" data-l="ulang"><b>↷</b><small>Redo</small></button>
+<button type="button" data-l="urung"><b><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7L4 12l5 5M4 12h11a5 5 0 010 10"/></svg></b><small>Undo</small></button>
+<button type="button" data-l="ulang"><b><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 7l5 5-5 5M20 12H9a5 5 0 000 10"/></svg></b><small>Redo</small></button>
 <button type="button" data-l="buang"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg><small>Hapus foto</small></button>
 <button type="button" data-l="kosong"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg><small>Hapus semua</small></button>
 <button type="button" data-l="bening"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v16H4zM4 12h16M12 4v16"/></svg><small>Transparan</small></button>

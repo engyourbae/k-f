@@ -43,6 +43,21 @@ pub fn perbesar(x: &JsValue, src: &JsValue, w: f64, h: f64, (z, px, py): (f64, f
     gambar(x, src, (w - w * z) / 2.0 + (0.5 - px) * w * k, (h - h * z) / 2.0 + (0.5 - py) * h * k, w * z, h * z);
 }
 
+/// Zoom dan geser video utama, ditambah putaran (derajat) yang disimpan per file
+pub fn perbesar_putar(x: &JsValue, src: &JsValue, w: f64, h: f64, z: (f64, f64, f64), file: &JsValue) {
+    let sudut: f64 = crate::overlay::baca(file).gaya[7].parse().unwrap_or(0.0);
+    if sudut == 0.0 { return perbesar(x, src, w, h, z); }
+    let (z, px, py) = z;
+    let k = (z - 1.0).abs().max(1.0);
+    kotak_hitam(x, 0.0, w, h);
+    call(x, "save", &[]);
+    call(x, "translate", &[(w / 2.0).into(), (h / 2.0).into()]);
+    call(x, "rotate", &[sudut.to_radians().into()]);
+    call(x, "translate", &[(-w / 2.0).into(), (-h / 2.0).into()]);
+    gambar(x, src, (w - w * z) / 2.0 + (0.5 - px) * w * k, (h - h * z) / 2.0 + (0.5 - py) * h * k, w * z, h * z);
+    call(x, "restore", &[]);
+}
+
 pub struct Teks { pub isi: String, pub gaya: String, pub font: String, pub warna: String, pub ukuran: f64, pub posisi: f64, pub mulai: f64, pub selesai: f64, pub animasi: String, pub keluar_anim: String, pub loop_anim: String, pub x: f64 }
 pub struct Lapis { pub file: JsValue, pub di: f64, pub mulai: f64, pub selesai: f64, pub x: f64, pub y: f64, pub skala: f64 }
 /// Gambar video lapisan di atas video utama (pusat x,y dalam %, lebar = skala% layar)
@@ -329,13 +344,13 @@ pub async fn render(p: &Proyek, m: &JsValue, say: impl Fn(&str), batal: Rc<Cell<
                 let isi = get(&get(&hasil, "value"), "canvas");
                 if isi.is_object() { gambar(&bx, &isi, 0.0, 0.0, w, h); }
             }
-            perbesar(&zx, &bersih, w, h, zoom_di(&b.kunci, b.dasar, clip.mulai + i as f64 * b.laju / fps));
+            perbesar_putar(&zx, &bersih, w, h, zoom_di(&b.kunci, b.dasar, clip.mulai + i as f64 * b.laju / fps), &b.file);
             if let Some((sink, akhir, j)) = &lama {
                 let lewat = i as f64 / fps;
                 if b.masuk == "halus" && lewat < p.durasi {
                     let isi = get(&panggil(sink, "getCanvas", &[(akhir + lewat).into()]).await?, "canvas");
                     let a = &p.bagian[*j];
-                    if isi.is_object() { perbesar(&lx, &isi, w, h, zoom_di(&a.kunci, a.dasar, klip[*j].mulai + klip[*j].n as f64 * a.laju / fps)); }
+                    if isi.is_object() { perbesar_putar(&lx, &isi, w, h, zoom_di(&a.kunci, a.dasar, klip[*j].mulai + klip[*j].n as f64 * a.laju / fps), &a.file); }
                 }
             }
             let global_t = frame as f64 / fps;

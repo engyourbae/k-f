@@ -2,7 +2,7 @@
 //! Panel dibuat sekali, jadi isinya tetap ada saat keluar-masuk ruang.
 use crate::dom::*;
 use crate::latar::{gambar, kanvas};
-use crate::render::{hentak, tempel, perbesar, zoom_di, Kunci, gain_klip, gain_musik, lukis, render, Adegan, Bagian, Musik, Proyek, Teks};
+use crate::render::{hentak, tempel, perbesar, perbesar_putar, zoom_di, Kunci, gain_klip, gain_musik, lukis, render, Adegan, Bagian, Musik, Proyek, Teks};
 use js_sys::{Array, Function, Promise, Reflect};
 use std::{cell::{Cell, RefCell}, rc::Rc};
 use wasm_bindgen::{prelude::*, JsCast};
@@ -301,7 +301,12 @@ impl St {
         // saat dijeda teks ditampilkan penuh supaya langsung terlihat
         if !self.main { for x in &mut teks { x.animasi = "tidak".into(); x.keluar_anim = "tidak".into(); x.loop_anim = "tidak".into(); } }
         let zoom = zoom_di(&k.kunci, k.dasar, k.mulai + lokal * k.laju);
-        perbesar(&konteks2d(&self.zoom), &self.bersih, angka(&self.zoom, "width"), angka(&self.zoom, "height"), zoom);
+        perbesar_putar(&konteks2d(&self.zoom), &self.bersih, angka(&self.zoom, "width"), angka(&self.zoom, "height"), zoom, &k.file);
+        for e in semua(&self.panel, ".putar-video") {
+            let v = crate::overlay::baca(&k.file).gaya[7].clone();
+            let v = if v.is_empty() { "0".to_string() } else { v };
+            if e != get(&global("document"), "activeElement") && str_(&e, "value") != v { set(&e, "value", v.as_str()); }
+        }
         if !k.kunci.is_empty() {
             for (s, v) in [(".zoom", zoom.0), (".zx", zoom.1 * 100.0), (".zy", zoom.2 * 100.0)] { set(&q(&self.panel, s), "value", v); }
         }
@@ -1236,7 +1241,7 @@ fn pasang_teks(panel: &JsValue, teks: &Array) {
     }
 }
 
-struct Rekam { musik: JsValue, setel: Vec<String>, atur: Vec<(JsValue, String)>, klip: Vec<Klip>, lapis: Vec<(Klip, f64, f64, f64, f64)>, beat: Vec<f64>, kilat: bool, teks: Array, tanda: String }
+struct Rekam { putar: Vec<String>, musik: JsValue, setel: Vec<String>, atur: Vec<(JsValue, String)>, klip: Vec<Klip>, lapis: Vec<(Klip, f64, f64, f64, f64)>, beat: Vec<f64>, kilat: bool, teks: Array, tanda: String }
 const SETEL: [&str; 4] = [".vol-video", ".vol-musik", ".fade-masuk", ".fade-keluar"];
 thread_local!(static RIWAYAT: std::cell::RefCell<(Vec<Rc<Rekam>>, usize)> = Default::default());
 
@@ -1248,15 +1253,16 @@ fn catat(st: &St) {
     // overlay bertitik kunci: posisinya ikut waktu, jadi tidak dihitung sebagai editan
     let lapis: Vec<_> = st.lapis.iter().map(|l| { let a = crate::overlay::mentah(&l.k.file); let diam = crate::overlay::baca(&l.k.file).titik.is_empty(); (l.k.id, l.di, diam.then_some((l.x, l.y, l.skala)), a, l.k.mulai, l.k.selesai) }).collect();
     let musik = get(&q(&st.panel, ".file-musik"), "berkas");
+    let putar: Vec<String> = st.klip.iter().map(|k| crate::overlay::baca(&k.file).gaya[7].clone()).collect();
     let setel: Vec<String> = SETEL.iter().map(|k| val(&st.panel, k)).collect();
-    let tanda = format!("{klip:?}{lapis:?}{:?}{}{teks:?}{}{setel:?}", st.beat, st.kilat, str_(&musik, "name"));
+    let tanda = format!("{klip:?}{lapis:?}{:?}{}{teks:?}{}{setel:?}{putar:?}", st.beat, st.kilat, str_(&musik, "name"));
     RIWAYAT.with(|r| {
         let mut r = r.borrow_mut();
         let (daftar, di) = &mut *r;
         if daftar.get(*di).is_some_and(|x| x.tanda == tanda) || (daftar.is_empty() && st.klip.is_empty()) { return; }
         daftar.truncate(*di + 1);
         daftar.push(Rc::new(Rekam {
-            musik, setel,
+            musik, setel, putar,
             atur: st.lapis.iter().map(|l| (l.k.file.clone(), crate::overlay::mentah(&l.k.file))).collect(),
             klip: st.klip.clone(), lapis: st.lapis.iter().map(|l| (l.k.clone(), l.di, l.x, l.y, l.skala)).collect(),
             beat: st.beat.clone(), kilat: st.kilat,
@@ -1286,6 +1292,10 @@ fn jelajah(s: &S, maju: bool) {
     for (f, a) in &x.atur { crate::overlay::pulih(f, a); }
     WAKTU.with(|w| w.set(-1.0));
     st.kilat = x.kilat;
+    for (k, v) in st.klip.iter().zip(&x.putar) {
+        let mut a = crate::overlay::baca(&k.file);
+        if &a.gaya[7] != v { a.gaya[7] = v.clone(); crate::overlay::simpan(&k.file, &a); }
+    }
     if str_(&get(&q(&st.panel, ".file-musik"), "berkas"), "name") != str_(&x.musik, "name") { pasang_musik(&st, x.musik.clone()); }
     for (k, v) in SETEL.iter().zip(&x.setel) { set(&q(&st.panel, k), "value", v.as_str()); }
     st.pilih = st.pilih.min(st.klip.len().saturating_sub(1));
@@ -1687,6 +1697,16 @@ fn pasang_balok(s: &S, panel: &JsValue) {
             crate::overlay::simpan(&l.k.file, &a);
         })]);
     }
+    let y = s.clone();
+    call(panel, "addEventListener", &["input".into(), cb(move |e| {
+        let t = get(&e, "target");
+        if str_(&t, "className").split(' ').all(|c| c != "putar-video") { return; }
+        let Ok(st) = y.try_borrow() else { return };
+        let Some(k) = st.klip.get(st.aktif) else { return };
+        let mut a = crate::overlay::baca(&k.file);
+        a.gaya[7] = str_(&t, "value");
+        crate::overlay::simpan(&k.file, &a);
+    }), true.into()]);
     for jenis in ["ov-turun", "ov-seret", "ov-geser", "ov-lepas", "ov-pilih"] {
         let y = s.clone();
         let p = panel.clone();
