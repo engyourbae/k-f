@@ -96,7 +96,7 @@ addEventListener('click', e => {
   if (penuh) panel.dataset.gulir = scrollY;
   panel.classList.toggle('penuh', penuh);
   kunciLatar(panel, penuh);
-  t.textContent = penuh ? '✕' : '⛶';
+  t.innerHTML = penuh ? '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg>' : '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>';
   t.setAttribute('aria-label', penuh ? 'Kecilkan video' : 'Perbesar video');
   if (!penuh) requestAnimationFrame(() => scrollTo(0, +panel.dataset.gulir || 0));
 });
@@ -117,7 +117,7 @@ window.kecilinGerak = panel => {
   gerakLama(panel);
   setTimeout(() => {
     const bar = panel.querySelector('.kendali');
-    if (bar && !bar.querySelector('.cc-penuh')) bar.insertAdjacentHTML('beforeend', '<button type="button" class="cc-penuh" aria-label="Perbesar video">⛶</button>');
+    if (bar && !bar.querySelector('.cc-penuh')) bar.insertAdjacentHTML('beforeend', '<button type="button" class="cc-penuh" aria-label="Perbesar video"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>');
   }, 0);
 };
 
@@ -262,7 +262,7 @@ setInterval(() => document.querySelectorAll('.studio .bar-lapis .pangkas:not([da
   p.dataset.lengkap = '1';
   const panel = p.closest('.studio'), baris = p.parentElement, n = baris.querySelector('p>span').dataset.n;
   const buat = (tag, isi) => Object.assign(document.createElement(tag), isi);
-  const tutup = buat('button', { type: 'button', className: 'ov-x', textContent: '✕ Tutup', onclick: () => panel.classList.remove('pangkas-buka') });
+  const tutup = buat('button', { type: 'button', className: 'ov-x', innerHTML: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg> Tutup', onclick: () => panel.classList.remove('pangkas-buka') });
   p.prepend(tutup);
   const besar = baris.querySelector('.lapis-besar');
   if (besar) { const l = buat('label', { textContent: 'Ukuran' }); l.append(besar); p.append(l); }
@@ -278,10 +278,10 @@ setInterval(() => document.querySelectorAll('.studio .bar-lapis .pangkas:not([da
   pilih('Selama tampil', 1, [['', 'Diam'], ['denyut', 'Denyut'], ['goyang', 'Goyang'], ['melayang', 'Melayang'], ['putar', 'Berputar']]);
   pilih('Keluar', 2, gerak);
   for (const [nama, gy, attr] of [['Kiri ↔ kanan', 'x', { type: 'range', min: 0, max: 100, step: 0.5, value: 50 }], ['Atas ↕ bawah', 'y', { type: 'range', min: 0, max: 100, step: 0.5, value: 50 }], ['Putar (°)', 6, { type: 'range', min: -360, max: 360, step: 1, value: 0 }], ['Sudut lengkung', 5, { type: 'range', min: 0, max: 100, value: 0 }], ['Garis tepi', 3, { type: 'range', min: 0, max: 40, value: 0 }], ['Warna tepi', 4, { type: 'color', value: '#ffffff' }]]) {
-    const l = buat('label', { textContent: nama }), i = buat('input', attr);
+    const l = buat('label', { innerHTML: nama.replace('↔', '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4"/></svg>').replace('↕', '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16M8 8l4-4 4 4M8 16l4 4 4-4"/></svg>') }), i = buat('input', attr);
     i.dataset.gy = gy; i.dataset.n = n; l.append(i); p.append(l);
   }
-  const kunci = buat('button', { type: 'button', textContent: '◇ Titik kunci' }); kunci.dataset.a = 'kunci'; p.append(kunci);
+  const kunci = buat('button', { type: 'button', innerHTML: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4l7 8-7 8-7-8z"/></svg> Titik kunci' }); kunci.dataset.a = 'kunci'; p.append(kunci);
   p.append(buat('button', { type: 'button', textContent: 'Kroma key', onclick: () => { panel.classList.remove('pangkas-buka'); [...panel.querySelectorAll('.alat-edit button')].find(x => x.textContent.trim() === 'Overlay')?.click(); } }));
 }), 200);
 
@@ -294,7 +294,7 @@ for (const jenis of ['touchmove', 'gesturestart']) {
 setInterval(() => document.querySelectorAll('.studio section[data-p]').forEach(s => {
   if (s.querySelector(':scope>.menu-x')) return;
   const b = document.createElement('button');
-  b.type = 'button'; b.className = 'menu-x'; b.textContent = '✕ Tutup';
+  b.type = 'button'; b.className = 'menu-x'; b.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg> Tutup';
   b.onclick = () => s.closest('.studio').classList.remove('buka');
   s.prepend(b);
 }), 300);
@@ -353,7 +353,11 @@ addEventListener('pointerdown', e => e.target.closest?.('.studio .bar-lapis p>sp
 // "Buat kode QR" membuka halaman QR lengkap (link, HTML, foto, logo)
 addEventListener('click', e => {
   const t = e.target.closest?.('button,a,li');
-  if (t && t.textContent.trim() === 'Buat kode QR' && !t.closest('.studio')) { e.preventDefault(); e.stopImmediatePropagation(); location.href = 'qr.html'; }
+  if (t && t.textContent.trim() === 'Buat kode QR' && !t.closest('.studio')) { e.preventDefault(); e.stopImmediatePropagation(); const f = Object.assign(document.createElement('iframe'), { id: 'lapis-qr', src: 'qr.html', title: 'Buat kode QR' });
+    f.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;z-index:2147483000;background:var(--bg,#fff)';
+    history.pushState({ qr: 1 }, '');
+    document.body.append(f);
+    document.documentElement.style.overflow = 'hidden'; }
 }, true);
 
 // Satu-satunya pengendali sentuhan di preview, supaya tidak ada yang berebut.
@@ -364,11 +368,13 @@ addEventListener('click', e => {
   const nilai = (panel, k) => +panel.querySelector(k).value;
   const atur = (panel, k, v) => { const i = panel.querySelector(k); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); };
   const persen = (layar, x, y) => { const r = layar.getBoundingClientRect(); return [(x - r.left) / r.width * 100, (y - r.top) / r.height * 100]; };
-  const duaTitik = () => { const [a, b] = [...jari.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)) }; };
+  const duaTitik = () => { const [a, b] = [...jari.values()]; return { a: Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)) }; };
   function mulaiDua() {
     const { panel, layar } = s, m = duaTitik(), n = panel.dataset.kena;
     const ukuran = n ? panel.querySelector(`.lapis-besar[data-n="${n}"]`) : null;
-    s.dua = { ...m, ukuran, s0: ukuran ? +ukuran.value : 0, z: nilai(panel, '.zoom'), zx: nilai(panel, '.zx'), zy: nilai(panel, '.zy') };
+    const putar = n ? panel.querySelector(`.bar-lapis [data-gy="6"][data-n="${n}"]`) : null;
+    s.dua = { ...m, putar, r0: putar ? +putar.value : 0, total: 0, ukuran, s0: ukuran ? +ukuran.value : 0, z: nilai(panel, '.zoom'), zx: nilai(panel, '.zx'), zy: nilai(panel, '.zy') };
+    if (!n) { s.dua.putar = panel.querySelector('.putar-video'); s.dua.r0 = s.dua.putar ? +s.dua.putar.value : 0; }
   }
   function jalankan() {
     antre = 0;
@@ -378,12 +384,22 @@ addEventListener('click', e => {
       const m = duaTitik(), d = s.dua;
       if (panel.dataset.kena) {
         if (d.ukuran) { d.ukuran.value = d.s0 * m.d / d.d; d.ukuran.dispatchEvent(new Event('input', { bubbles: true })); }
+        d.total += ((m.a - d.a + 540) % 360) - 180; d.a = m.a;
+        if (d.putar && (d.memutar ||= Math.abs(d.total) > 6)) { // ambang kecil supaya cubit biasa tidak ikut memutar
+          d.putar.value = Math.max(-360, Math.min(360, Math.round(d.r0 + d.total)));
+          d.putar.dispatchEvent(new Event('input', { bubbles: true }));
+        }
         panel.dataset.dx = (m.x - d.x) / r.width * 100; panel.dataset.dy = (m.y - d.y) / r.height * 100;
         panel.dispatchEvent(new Event('ov-geser'));
         d.x = m.x; d.y = m.y;
       } else {
         const z = Math.min(4, Math.max(.5, d.z * m.d / d.d)), k = Math.max(1, Math.abs(z - 1));
         atur(panel, '.zoom', z);
+        d.total += ((m.a - d.a + 540) % 360) - 180; d.a = m.a;
+        if (d.putar && (d.memutar ||= Math.abs(d.total) > 6)) {
+          d.putar.value = Math.max(-360, Math.min(360, Math.round(d.r0 + d.total)));
+          d.putar.dispatchEvent(new Event('input', { bubbles: true }));
+        }
         atur(panel, '.zx', d.zx - (m.x - d.x) / r.width / k * 100);
         atur(panel, '.zy', d.zy - (m.y - d.y) / r.height / k * 100);
         s.ubah = true;
@@ -442,3 +458,29 @@ addEventListener('click', e => {
   // browser tidak boleh mengambil alih sentuhan di preview (gulir, tahan lama, cubit)
   for (const jenis of ['touchstart', 'touchmove', 'contextmenu']) addEventListener(jenis, e => { if (e.target.closest?.('.studio .layar canvas') && e.cancelable) e.preventDefault(); }, { passive: false, capture: true });
 })();
+
+addEventListener('popstate', () => { document.getElementById('lapis-qr')?.remove(); document.documentElement.style.overflow = ''; });
+
+// Slider putar video di menu Zoom
+setInterval(() => document.querySelectorAll('.studio section[data-p=zoom]:not([data-putar])').forEach(x => {
+  x.dataset.putar = '1';
+  const l = Object.assign(document.createElement('label'), { textContent: 'Putar video (°)' });
+  l.append(Object.assign(document.createElement('input'), { type: 'range', className: 'putar-video', min: -360, max: 360, step: 1, value: 0 }));
+  (x.querySelector('input.zoom')?.closest('label')?.parentElement || x).append(l); // satu halaman dengan slider zoom
+}), 300);
+
+// Tiap slider: garis tengah dan tombol kembali ke nilai awal
+setInterval(() => document.querySelectorAll('input[type=range]:not([data-ada]):not(.geser)').forEach(i => {
+  i.dataset.ada = '1';
+  const awal = i.matches('.sisi') ? 0 : i.matches('.lapis-besar') ? 50 : i.matches('.putar-video') ? 0 : ({ x: 50, y: 50, 3: 0, 5: 0, 6: 0 })[i.dataset.gy] ?? (i.defaultValue || i.value);
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'awal'; b.setAttribute('aria-label', 'Kembalikan ke awal'); b.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 108-8H7M10 1L7 4l3 3"/></svg>';
+  b.onclick = e => {
+    e.preventDefault();
+    i.value = awal;
+    for (const jenis of ['input', 'change']) i.dispatchEvent(new Event(jenis, { bubbles: true }));
+    i.closest('.studio')?.dispatchEvent(new Event('focusout'));
+  };
+  if (getComputedStyle(i).backgroundImage === 'none') i.classList.add('tengah'); // slider berwarna dibiarkan
+  i.after(b);
+}), 300);

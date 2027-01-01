@@ -319,7 +319,7 @@ $('file').onchange = e => { const list = [...e.target.files]; e.target.value = '
 function lipat(card, key, label){
   const b = document.createElement('button'); b.type = 'button'; b.className = 'wide lipatan';
   const set = tutup => {
-    card.classList.toggle('lipat', tutup); b.textContent = `${tutup ? '▸' : '▾'} ${label}`; b.setAttribute('aria-expanded', !tutup);
+    card.classList.toggle('lipat', tutup); b.innerHTML = tutup ? '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>' : '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>'; b.append(` ${label}`); b.setAttribute('aria-expanded', !tutup);
     if(tutup) card.querySelector('video')?.pause();
   };
   b.onclick = () => { const tutup = !card.classList.contains('lipat'); localStorage.setItem('lipat:'+key, tutup ? '1' : '0'); set(tutup); };
