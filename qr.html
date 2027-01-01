@@ -1,17 +1,21 @@
 <!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Buat kode QR - Kecilin</title>
-<style>body{font:16px system-ui,sans-serif;margin:0;padding:16px;background:#f2f3f5;color:#111}main{max-width:460px;margin:auto;background:#fff;border-radius:14px;padding:18px}a{color:#007a92}label{display:block;margin:12px 0 4px;font-weight:600}input,select,textarea,button{box-sizing:border-box;width:100%;font:inherit;padding:10px;border:1px solid #bbc;border-radius:10px}button{margin-top:14px;background:#00a8c8;color:#fff;border:0;font-weight:700}#hasil{display:block;width:100%;margin-top:14px}[hidden]{display:none!important}p{font-size:14px;color:#555}</style>
-<main><a href="./">← Kembali ke aplikasi</a><h2>Buat kode QR</h2>
-<label>Isi QR</label><select id="jenis"><option value="teks">Link atau teks</option><option value="html">HTML (langsung jalan saat discan)</option><option value="foto">Foto</option><option value="media">Video atau musik</option></select>
+<link rel="stylesheet" href="css/style.css">
+<script>try{const t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t;else if(matchMedia('(prefers-color-scheme:dark)').matches)document.documentElement.dataset.theme='dark'}catch{}</script>
+<style>body{padding-bottom:30px}main{max-width:480px;margin:auto;padding:0 16px}.kartu{background:var(--card);border:2px solid var(--ink);border-radius:18px;box-shadow:3px 4px 0 var(--ink);padding:16px;margin:14px 0}label{display:block;margin:14px 0 6px;font-weight:700}label:first-child{margin-top:0}button{width:100%;margin:12px 0 0}.kembali{display:inline-flex;width:auto;text-decoration:none}input[type=file]{width:100%;padding:12px;border:2px dashed var(--ink);border-radius:12px;font:inherit}input[type=file]::file-selector-button{font:700 .9rem system-ui;margin-right:10px;padding:8px 12px;border:2px solid #222;border-radius:10px;background:var(--yellow);color:#222}#hasil{display:block;width:100%;margin-top:14px;border:2px solid #222;border-radius:12px;background:#fff}p{font-size:14px;opacity:.75}#pickList button{margin-top:8px}[hidden]{display:none!important}</style>
+<main><p><a class="btn kembali" href="./">← Kembali</a></p><h2>Buat kode QR</h2><div class="kartu">
+<label>Isi QR</label><button type="button" id="pilih">Link atau teks ▾</button><select id="jenis" hidden><option value="teks">Link atau teks</option><option value="html">HTML (langsung jalan saat discan)</option><option value="foto">Foto</option><option value="media">Video atau musik</option></select>
 <div data-j="teks"><label>Link atau teks</label><textarea id="teks" rows="3"></textarea></div>
 <div data-j="html" hidden><label>Ketik HTML</label><textarea id="html" rows="7" spellcheck="false"></textarea><label>atau unggah file HTML</label><input id="fhtml" type="file" accept=".html,.htm,text/html"><p>Muat sekitar 1 sampai 4 halaman teks kode kecil. File besar tidak bisa masuk ke QR.</p></div>
 <div data-j="foto" hidden><label>Pilih foto</label><input id="foto" type="file" accept="image/*"><p>Foto disimpan di dalam QR, jadi diperkecil sekali (hasilnya buram). Untuk foto tajam, unggah ke Drive lalu tempel link-nya.</p></div>
 <div data-j="media" hidden><label>Tempel link video atau musik</label><textarea id="media" rows="3" placeholder="https://..."></textarea><p>File video dan musik terlalu besar untuk disimpan di QR. Unggah dulu ke Google Drive atau YouTube, atur bisa dilihat siapa saja, lalu tempel link-nya.</p></div>
 <label>Logo brand atau instansi di tengah (opsional)</label><input id="logo" type="file" accept="image/*">
-<button id="buat">Buat QR</button><img id="hasil" alt="Kode QR" hidden><button id="unduh" hidden>Unduh QR</button></main>
+<button id="buat" class="main">Buat QR</button><img id="hasil" alt="Kode QR" hidden><button id="unduh" hidden>Unduh QR</button></div></main><dialog id="pick"><h3>Pilih isi QR</h3><div id="pickList"></div><button type="button" id="batal">✕ Tutup</button></dialog>
 <script src="vendor/qrcode.js"></script>
 <script>
 const $=id=>document.getElementById(id);
 $('jenis').onchange=()=>{document.querySelectorAll('[data-j]').forEach(d=>d.hidden=d.dataset.j!==$('jenis').value);$('hasil').hidden=$('unduh').hidden=true};
+$('pilih').onclick=()=>{$('pickList').replaceChildren(...[...$('jenis').options].map(o=>{const b=document.createElement('button');b.type='button';b.textContent=o.text;if(o.selected)b.className='on';b.onclick=()=>{$('jenis').value=o.value;$('pilih').textContent=o.text+' ▾';$('jenis').onchange();$('pick').close()};return b}));$('pick').showModal()};
+$('batal').onclick=()=>$('pick').close();
 $('fhtml').onchange=async e=>{const f=e.target.files[0];if(f)$('html').value=await f.text()};
 const b64=a=>{let s='';a.forEach(n=>s+=String.fromCharCode(n));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=/g,'')};
 const halaman=(k,v)=>new URL('h.html',location.href).href+'#'+k+'='+v;
