@@ -325,7 +325,7 @@ impl St {
                     if aktif && !get(v, "seeking").is_truthy() && (angka(v, "currentTime") - mau).abs() > 0.1 { set(v, "currentTime", mau); }
                 }
             }
-            if aktif { crate::overlay::lukis(&konteks2d(&self.zoom), v, &l.k.file, angka(&self.zoom, "width"), angka(&self.zoom, "height"), (l.x, l.y, l.skala)); }
+            if aktif { crate::overlay::lukis(&konteks2d(&self.zoom), v, &l.k.file, angka(&self.zoom, "width"), angka(&self.zoom, "height"), (l.x, l.y, l.skala), (self.t - l.di, l.k.len())); }
         }
         // bar video lapisan
         let wadah = q(&self.panel, ".bar-lapis");
@@ -335,7 +335,8 @@ impl St {
         }
         for (l, sp) in self.lapis.iter().zip(semua(&wadah, "span")) {
             set(&sp, "textContent", format!("Overlay · {:.1}s", l.k.len()).as_str());
-            set(&get(&sp, "style"), "cssText", format!("left:calc(50% + {}px);width:{}px", (l.di - self.t) * pps(), l.k.len() * pps()).as_str());
+            let css = format!("left:calc(50% + {:.1}px);width:{:.1}px", (l.di - self.t) * pps(), l.k.len() * pps());
+            if str_(&get(&sp, "dataset"), "css") != css { set(&get(&sp, "style"), "cssText", css.as_str()); set(&get(&sp, "dataset"), "css", css.as_str()); }
         }
         for e in semua(&wadah, ".sisi") {
             let d = get(&e, "dataset");
@@ -982,6 +983,7 @@ thread_local! { static TERAKHIR: std::cell::RefCell<String> = Default::default()
 
 /// Simpan video dan semua editan ke HP; semua klip dihapus = draf ikut terhapus
 fn simpan_draf(s: &S) {
+    if SERET.with(Cell::get) != usize::MAX { return; }
     let Ok(st) = s.try_borrow() else { return };
     catat(&st);
     let larik = |v: &[f64]| -> JsValue { v.iter().map(|&n| JsValue::from(n)).collect::<Array>().into() };
@@ -1202,26 +1204,6 @@ fn pasang_lapis(s: &S, panel: &JsValue) {
     let g = pegang.clone();
     set(&tl, "onpointercancel", cb(move |_| g.set((usize::MAX, 0.0, 0.0))));
     set(&get(&bar, "style"), "touchAction", "pan-y");
-    let geser = Rc::new(Cell::new((usize::MAX, 0.0, 0.0)));
-    let (g, x, c) = (geser.clone(), s.clone(), bar.clone());
-    set(&bar, "onpointerdown", cb(move |e| {
-        let t = get(&e, "target");
-        if str_(&t, "tagName") != "SPAN" { return; }
-        let n: usize = str_(&get(&t, "dataset"), "n").parse().unwrap_or(0);
-        let Ok(st) = x.try_borrow() else { return };
-        let Some(l) = st.lapis.get(n) else { return };
-        g.set((n, angka(&e, "clientX"), l.di));
-        call(&c, "setPointerCapture", &[get(&e, "pointerId")]);
-    }));
-    let (g, x, c) = (geser.clone(), s.clone(), bar.clone());
-    set(&bar, "onpointermove", cb(move |e| {
-        let (n, x0, di) = g.get();
-        let Ok(mut st) = x.try_borrow_mut() else { return };
-        let total = st.total();
-        let lebar = angka(&call(&c, "getBoundingClientRect", &[]), "width").max(1.0);
-        if let Some(l) = st.lapis.get_mut(n) { l.di = (di + (angka(&e, "clientX") - x0) / lebar * total).clamp(0.0, (total - 0.2).max(0.0)); }
-    }));
-    for ev in ["onpointerup", "onpointercancel"] { let g = geser.clone(); set(&bar, ev, cb(move |_| g.set((usize::MAX, 0.0, 0.0)))); }
 }
 
 fn pasang_teks(panel: &JsValue, teks: &Array) {
@@ -1682,7 +1664,8 @@ fn pasang_balok(s: &S, panel: &JsValue) {
                 a.potong[k.min(3)] = angka(&t, "valueAsNumber") / 100.0;
             } else {
                 let r: f64 = str_(&d, "r").parse().unwrap_or(0.0);
-                let (w, h) = (angka(&l.k.video, "videoWidth"), angka(&l.k.video, "videoHeight"));
+                let ukur = |a: &str, b: &str| { let v = angka(&l.k.video, a); if v > 0.0 { v } else { angka(&l.k.video, b) } };
+                let (w, h) = (ukur("videoWidth", "naturalWidth"), ukur("videoHeight", "naturalHeight"));
                 a.potong = [0.0; 4];
                 if r > 0.0 && w > 0.0 && h > 0.0 {
                     if w / h > r { let x = (1.0 - r * h / w) / 2.0; (a.potong[0], a.potong[2]) = (x, x); }
@@ -1692,6 +1675,18 @@ fn pasang_balok(s: &S, panel: &JsValue) {
             crate::overlay::simpan(&l.k.file, &a);
         })]);
     }
+    let y = s.clone();
+    call(panel, "addEventListener", &["input".into(), cb(move |e| {
+        let t = get(&e, "target");
+        let d = get(&t, "dataset");
+        let k = str_(&d, "gy");
+        if k.is_empty() { return; }
+        let Ok(st) = y.try_borrow() else { return };
+        let Some(l) = st.lapis.get(str_(&d, "n").parse().unwrap_or(usize::MAX)) else { return };
+        let mut a = crate::overlay::baca(&l.k.file);
+        a.gaya[k.parse::<usize>().unwrap_or(0).min(4)] = str_(&t, "value");
+        crate::overlay::simpan(&l.k.file, &a);
+    }), true.into()]);
     // seret balok overlay yang terpilih untuk memindah waktunya
     let pegang = Rc::new(Cell::new((usize::MAX, 0.0, 0.0)));
     let g = pegang.clone();
@@ -1710,7 +1705,20 @@ fn pasang_balok(s: &S, panel: &JsValue) {
             g.set((n, x, l.di)); call(&t, "setPointerCapture", &[get(&e, "pointerId")]);
         }
     })]);
-    call(panel, "addEventListener", &["pointerup".into(), cb(|e| { if get(&e, "isPrimary").is_truthy() { SERET.with(|c| c.set(usize::MAX)); } })]);
+    let y = s.clone();
+    call(panel, "addEventListener", &["pointerup".into(), cb(move |e| {
+        if !get(&e, "isPrimary").is_truthy() { return; }
+        let n = SERET.with(|c| c.replace(usize::MAX));
+        let Ok(st) = y.try_borrow() else { return };
+        let Some(l) = st.lapis.get(n) else { return };
+        let mut a = crate::overlay::baca(&l.k.file);
+        if a.titik.is_empty() { return; }
+        let lokal = st.t - l.di + l.k.mulai;
+        a.titik.retain(|k| (k[0] - lokal).abs() > 0.3);
+        a.titik.push([lokal, l.x, l.y, l.skala]);
+        a.titik.sort_by(|a, b| a[0].total_cmp(&b[0]));
+        crate::overlay::simpan(&l.k.file, &a);
+    })]);
     let g = pegang.clone();
     let y = s.clone();
     call(panel, "addEventListener", &["pointermove".into(), cb(move |e| {
@@ -1770,6 +1778,7 @@ fn pasang_balok(s: &S, panel: &JsValue) {
         use crate::balok::{awal_potongan, PILIH};
         let (sasaran, x0) = TURUN.with(|t| t.borrow().clone());
         if (angka(&e, "clientX") - x0).abs() > 6.0 { return; }
+        if call(&sasaran, "closest", &[".pangkas".into()]).is_object() { return; }
         if str_(&sasaran, "tagName") != "SPAN" { return; }
         let dalam = |s: &str| call(&sasaran, "closest", &[s.into()]).is_object();
         let nomor: usize = str_(&get(&sasaran, "dataset"), "n").parse().unwrap_or(0);
