@@ -7,7 +7,7 @@ window.kecilinGerak = panel => {
   const atur = (s, v) => { const i = el(s); if (i) { i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); ubah = true; } };
   const catat = () => {
     const p = [...jari.values()];
-    awal = p.length ? { x: p[0].x, y: p[0].y, d: p[1] ? Math.hypot(p[0].x-p[1].x, p[0].y-p[1].y) : 0, z: +el('.zoom')?.value || 1, zx: +el('.zx')?.value || 0, zy: +el('.zy')?.value || 0 } : null;
+    awal = p.length ? { mx: p[1] ? (p[0].x+p[1].x)/2 : 0, my: p[1] ? (p[0].y+p[1].y)/2 : 0, x: p[0].x, y: p[0].y, d: p[1] ? Math.hypot(p[0].x-p[1].x, p[0].y-p[1].y) : 0, z: +el('.zoom')?.value || 1, zx: +el('.zx')?.value || 0, zy: +el('.zy')?.value || 0 } : null;
   };
   layar.style.touchAction = 'none';
   layar.addEventListener('pointerdown', e => { if (layar.dataset.ov) return; jari.set(e.pointerId, { x: e.clientX, y: e.clientY }); layar.setPointerCapture(e.pointerId); catat(); });
@@ -15,7 +15,13 @@ window.kecilinGerak = panel => {
     if (!jari.has(e.pointerId) || !awal) return;
     jari.set(e.pointerId, { x: e.clientX, y: e.clientY });
     const p = [...jari.values()];
-    if (p[1] && awal.d) atur('.zoom', Math.min(4, Math.max(.5, awal.z * Math.hypot(p[0].x-p[1].x, p[0].y-p[1].y) / awal.d)));
+    if (p[1] && awal.d) {
+      // dua jari: cubit untuk zoom, sekaligus geser kiri/kanan/atas/bawah
+      atur('.zoom', Math.min(4, Math.max(.5, awal.z * Math.hypot(p[0].x-p[1].x, p[0].y-p[1].y) / awal.d)));
+      const r = layar.getBoundingClientRect();
+      atur('.zx', awal.zx - ((p[0].x+p[1].x)/2 - awal.mx) / r.width * 100);
+      atur('.zy', awal.zy - ((p[0].y+p[1].y)/2 - awal.my) / r.height * 100);
+    }
     else if (!p[1] && panel.classList.contains('gerak')) {
       const r = layar.getBoundingClientRect();
       atur('.zx', awal.zx - (e.clientX - awal.x) / r.width * 100);
@@ -299,7 +305,7 @@ setInterval(() => document.querySelectorAll('.studio .bar-lapis .pangkas:not([da
   pilih('Masuk', 0, gerak);
   pilih('Selama tampil', 1, [['', 'Diam'], ['denyut', 'Denyut'], ['goyang', 'Goyang'], ['melayang', 'Melayang'], ['putar', 'Berputar']]);
   pilih('Keluar', 2, gerak);
-  for (const [nama, gy, attr] of [['Garis tepi', 3, { type: 'range', min: 0, max: 40, value: 0 }], ['Warna tepi', 4, { type: 'color', value: '#ffffff' }]]) {
+  for (const [nama, gy, attr] of [['Sudut lengkung', 5, { type: 'range', min: 0, max: 100, value: 0 }], ['Garis tepi', 3, { type: 'range', min: 0, max: 40, value: 0 }], ['Warna tepi', 4, { type: 'color', value: '#ffffff' }]]) {
     const l = buat('label', { textContent: nama }), i = buat('input', attr);
     i.dataset.gy = gy; i.dataset.n = n; l.append(i); p.append(l);
   }
@@ -383,3 +389,95 @@ addEventListener('pointerdown', e => e.target.closest?.('.studio .bar-lapis p>sp
     if (e.isTrusted && e.detail && !diLembar && e.target.closest?.('.studio .pangkas')) { e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
 })();
+
+// Overlay di layar: ketuk untuk memilih baloknya, tahan lalu geser
+(() => {
+  const jari = new Map();
+  let ov = null, antre = 0;
+  const kirim = (panel, jenis, e, layar) => {
+    if (e) { const r = layar.getBoundingClientRect(); panel.dataset.px = (e.clientX - r.left) / r.width * 100; panel.dataset.py = (e.clientY - r.top) / r.height * 100; }
+    panel.dispatchEvent(new Event(jenis));
+  };
+  addEventListener('pointerdown', e => {
+    const layar = e.target.closest?.('.studio .layar canvas');
+    if (!layar) return;
+    if (e.isPrimary) { jari.clear(); ov = null; }
+    jari.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const panel = layar.closest('.studio');
+    if (e.isPrimary) {
+      layar.dataset.ov = '';
+      kirim(panel, 'ov-turun', e, layar);
+      if (panel.dataset.kena) { ov = { panel, layar, x: e.clientX, y: e.clientY, gerak: false, id: e.pointerId }; layar.dataset.ov = panel.dataset.kena; }
+    }
+    if (ov) { e.stopImmediatePropagation(); try { layar.setPointerCapture(e.pointerId); } catch {} }
+  }, true);
+  addEventListener('pointermove', e => {
+    if (!jari.has(e.pointerId)) return;
+    jari.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (!ov) return;
+    e.stopImmediatePropagation();
+    if (jari.size > 1 || e.pointerId !== ov.id) return;
+    if (!ov.gerak && Math.hypot(e.clientX - ov.x, e.clientY - ov.y) < 4) return;
+    ov.gerak = true; ov.terakhir = { clientX: e.clientX, clientY: e.clientY };
+    antre ||= requestAnimationFrame(() => { antre = 0; if (ov?.terakhir) kirim(ov.panel, 'ov-seret', ov.terakhir, ov.layar); });
+  }, true);
+  const lepas = e => {
+    if (!jari.delete(e.pointerId)) return;
+    if (ov && e.pointerId === ov.id) {
+      const { panel, layar } = ov;
+      if (ov.gerak) { kirim(panel, 'ov-seret', ov.terakhir, layar); kirim(panel, 'ov-lepas'); panel.dispatchEvent(new Event('focusout')); }
+      else if (e.type === 'pointerup' && Math.hypot(e.clientX - ov.x, e.clientY - ov.y) < 10) {
+        kirim(panel, 'ov-pilih');
+        panel.querySelector(`.bar-lapis p>span[data-n="${panel.dataset.kena}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth', inline: 'nearest' });
+      }
+      ov = null;
+    }
+  };
+  addEventListener('pointerup', lepas, true);
+  addEventListener('pointercancel', lepas, true);
+})();
+
+// Gambar klip mengikuti waktunya (bukan satu gambar awal yang bisa hitam)
+(() => {
+  const simpan = new Map(), antre = [];
+  let sibuk = false;
+  async function kerja() {
+    if (sibuk) return;
+    sibuk = true;
+    while (antre.length) {
+      const { kunci, src, a, b } = antre.shift();
+      const v = document.createElement('video');
+      v.muted = true; v.preload = 'auto'; v.src = src;
+      const tunggu = n => new Promise(ok => { v.addEventListener(n, ok, { once: true }); setTimeout(ok, 2500); });
+      await tunggu('loadeddata');
+      const n = Math.max(2, Math.min(40, Math.ceil((b - a) / 3))), c = document.createElement('canvas'), hasil = simpan.get(kunci);
+      c.height = 72; c.width = Math.round(72 * (v.videoWidth / v.videoHeight || 1));
+      for (let i = 0; i < n && v.videoWidth; i++) {
+        const p = tunggu('seeked'); v.currentTime = a + (i + 0.5) * (b - a) / n; await p;
+        c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+        hasil.push([i / n * 100, 100 / n, c.toDataURL('image/jpeg', 0.6)]);
+      }
+      v.removeAttribute('src'); v.load();
+    }
+    sibuk = false;
+  }
+  setInterval(() => document.querySelectorAll('.studio .blok-klip[data-src]').forEach(k => {
+    const { src, mulai, selesai } = k.dataset, kunci = src + mulai + '-' + selesai;
+    if (!simpan.has(kunci)) { simpan.set(kunci, []); antre.push({ kunci, src, a: +mulai, b: +selesai }); kerja(); }
+    const gambar = simpan.get(kunci);
+    let strip = k.querySelector('.strip');
+    if (!strip) { strip = document.createElement('div'); strip.className = 'strip'; k.prepend(strip); }
+    while (strip.children.length < gambar.length) {
+      const [x, l, url] = gambar[strip.children.length], d = document.createElement('em');
+      d.style.cssText = `left:${x}%;width:${l}%;background-image:url(${url})`;
+      strip.append(d);
+    }
+    if (gambar.length && k.style.backgroundImage) k.style.backgroundImage = '';
+  }), 500);
+})();
+
+// "Buat kode QR" membuka halaman QR lengkap (link, HTML, foto, logo)
+addEventListener('click', e => {
+  const t = e.target.closest?.('button,a,li');
+  if (t && t.textContent.trim() === 'Buat kode QR' && !t.closest('.studio')) { e.preventDefault(); e.stopImmediatePropagation(); location.href = 'qr.html'; }
+}, true);
