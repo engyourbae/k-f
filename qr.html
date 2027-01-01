@@ -1,7 +1,7 @@
 <!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Buat kode QR - Kecilin</title>
 <link rel="stylesheet" href="css/style.css">
 <script>try{const t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t;else if(matchMedia('(prefers-color-scheme:dark)').matches)document.documentElement.dataset.theme='dark'}catch{}</script>
-<style>body{padding-bottom:30px}main{max-width:480px;margin:auto;padding:0 16px}.kartu{background:var(--card);border:2px solid var(--ink);border-radius:18px;box-shadow:3px 4px 0 var(--ink);padding:16px;margin:14px 0}label{display:block;margin:14px 0 6px;font-weight:700}label:first-child{margin-top:0}button{width:100%;margin:12px 0 0}.kembali{display:inline-flex;width:auto;text-decoration:none}input[type=file]{width:100%;padding:12px;border:2px dashed var(--ink);border-radius:12px;font:inherit}input[type=file]::file-selector-button{font:700 .9rem system-ui;margin-right:10px;padding:8px 12px;border:2px solid #222;border-radius:10px;background:var(--yellow);color:#222}#hasil{display:block;width:100%;margin-top:14px;border:2px solid #222;border-radius:12px;background:#fff}p{font-size:14px;opacity:.75}#pickList button{margin-top:8px}#halaman{display:flex;gap:10px;align-items:center;justify-content:space-between}#halaman button{width:auto}[hidden]{display:none!important}</style>
+<style>body{padding-bottom:30px}main{max-width:480px;margin:auto;padding:0 16px}.kartu{background:var(--card);border:2px solid var(--ink);border-radius:18px;box-shadow:3px 4px 0 var(--ink);padding:16px;margin:14px 0}label{display:block;margin:14px 0 6px;font-weight:700}label:first-child{margin-top:0}button{width:100%;margin:12px 0 0}.kembali{display:inline-flex;width:auto;text-decoration:none}input[type=file]{width:100%;padding:12px;border:2px dashed var(--ink);border-radius:12px;font:inherit}input[type=file]::file-selector-button{font:700 .9rem system-ui;margin-right:10px;padding:8px 12px;border:2px solid #222;border-radius:10px;background:var(--yellow);color:#222}#hasil{display:block;width:100%;margin-top:14px;border:2px solid #222;border-radius:12px;background:#fff}p{font-size:14px;opacity:.75}#pickList button{margin-top:8px}#halaman{display:flex;gap:10px;align-items:center;justify-content:space-between}#halaman button{width:auto}.zip{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;text-align:left}.zip span{flex:1 0 100%;word-break:break-all;font-size:14px}.zip button{flex:1;margin:0}[hidden]{display:none!important}</style>
 <main><p><a class="btn kembali" href="./"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4M10 6l-6 6 6 6"/></svg> Kembali</a></p><h2>Buat kode QR</h2><div class="kartu">
 <label>Isi QR</label><button type="button" id="pilih">Link atau teks <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button><select id="jenis" hidden><option value="teks">Link atau teks</option><option value="html">HTML (langsung jalan saat discan)</option><option value="foto">Foto</option><option value="media">Video atau musik</option></select>
 <div data-j="teks"><label>Link atau teks</label><textarea id="teks" rows="3"></textarea></div>
@@ -9,14 +9,14 @@
 <div data-j="foto" hidden><label>Pilih foto</label><input id="foto" type="file" accept="image/*"><p>Foto disimpan di dalam QR, jadi diperkecil sekali (hasilnya buram). Untuk foto tajam, unggah ke Drive lalu tempel link-nya.</p></div>
 <div data-j="media" hidden><label>Tempel link video atau musik</label><textarea id="media" rows="3" placeholder="https://..."></textarea><p>File video dan musik terlalu besar untuk disimpan di QR. Unggah dulu ke Google Drive atau YouTube, atur bisa dilihat siapa saja, lalu tempel link-nya.</p></div>
 <label>Logo brand atau instansi di tengah (opsional)</label><input id="logo" type="file" accept="image/*">
-<button id="buat" class="main">Buat QR</button><img id="hasil" alt="Kode QR" hidden><div id="halaman" hidden><button type="button" id="sebelum">Sebelumnya</button><b id="ke"></b><button type="button" id="sesudah">Berikutnya</button></div><button id="unduh" hidden>Unduh QR</button></div></main><dialog id="pick"><h3>Pilih isi QR</h3><div id="pickList"></div><button type="button" id="batal"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg> Tutup</button></dialog>
+<button id="buat" class="main">Buat QR</button><img id="hasil" alt="Kode QR" hidden><div id="halaman" hidden><button type="button" id="sebelum">Sebelumnya</button><b id="ke"></b><button type="button" id="sesudah">Berikutnya</button></div><button id="unduh" hidden>Unduh QR</button></div><div class="kartu" id="riwayat" hidden><b>Riwayat ZIP</b><div id="daftarZip"></div></div></main><dialog id="keluar"><h3>QR belum diunduh</h3><p>Kalau keluar, tampilan QR dihapus. ZIP-nya tetap ada di riwayat.</p><button type="button" class="main" id="kUnduh">Unduh dulu lalu keluar</button><button type="button" id="kKeluar">Keluar saja</button><button type="button" id="kBatal">Batal</button></dialog><dialog id="pick"><h3>Pilih isi QR</h3><div id="pickList"></div><button type="button" id="batal"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg> Tutup</button></dialog>
 <script src="vendor/qrcode.js"></script>
 <script>
 const $=id=>document.getElementById(id);
 $('jenis').onchange=()=>{document.querySelectorAll('[data-j]').forEach(d=>d.hidden=d.dataset.j!==$('jenis').value);$('hasil').hidden=$('unduh').hidden=true};
 $('pilih').onclick=()=>{$('pickList').replaceChildren(...[...$('jenis').options].map(o=>{const b=document.createElement('button');b.type='button';b.textContent=o.text;if(o.selected)b.className='on';b.onclick=()=>{$('jenis').value=o.value;$('pilih').innerHTML=o.text+' <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';$('jenis').onchange();$('pick').close()};return b}));$('pick').showModal()};
 // dibuka di atas aplikasi: kembali cukup menutup lapisan, aplikasi tidak dimuat ulang
-document.querySelector('.kembali').onclick=e=>{if(parent!==window){e.preventDefault();parent.history.back()}};
+document.querySelector('.kembali').onclick=e=>{e.preventDefault();if(window.bolehKeluar&&!window.bolehKeluar())return window.tanyaKeluar();if(parent!==window)parent.history.back();else location.href='./'};
 $('batal').onclick=()=>$('pick').close();
 $('fhtml').onchange=async e=>{const f=e.target.files[0];if(f)$('html').value=await f.text()};
 const b64=a=>{let s='';a.forEach(n=>s+=String.fromCharCode(n));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=/g,'')};
@@ -44,8 +44,8 @@ async function fotoKeLink(file,adaLogo){
   }
   throw new Error('Foto ini tidak bisa dimuat ke QR.');
 }
-let daftar=[],ke=0,lembar=[],daftarBanyak=false;
-const tampil=()=>{$('hasil').src=daftar[ke];$('ke').textContent=`Bagian ${ke+1} dari ${daftar.length}`;$('hasil').hidden=$('unduh').hidden=false;$('halaman').hidden=daftar.length<2;$('unduh').textContent=daftar.length<2?'Unduh QR':'Unduh semua QR'};
+let daftar=[],ke=0,daftarBanyak=false;
+const tampil=()=>{$('hasil').src=daftar[ke];$('ke').textContent=`Bagian ${ke+1} dari ${daftar.length}`;$('hasil').hidden=$('unduh').hidden=false;$('halaman').hidden=daftar.length<2;$('unduh').textContent=daftar.length<2?'Unduh QR':`Unduh ZIP (${daftar.length} QR)`};
 $('sebelum').onclick=()=>{ke=(ke+daftar.length-1)%daftar.length;tampil()};
 $('sesudah').onclick=()=>{ke=(ke+1)%daftar.length;tampil()};
 const bersih=()=>{$('hasil').hidden=$('unduh').hidden=$('halaman').hidden=true};
@@ -81,17 +81,61 @@ $('buat').onclick=async()=>{try{
   }
   const kanvas=[];daftarBanyak=(potongan||[]).length>12;
   for(const p of potongan||[isi]){const h=satu||kode(p,!!logo);if(!h)return alert('Isinya terlalu panjang untuk QR'+(logo?' dengan logo.':'.'));kanvas.push(await gambarQR(h,logo))}
-  daftar=kanvas.map(c=>c.toDataURL('image/png'));ke=0;lembar=[daftar[0]];
-  if(kanvas.length>1){ // lembar cetak, paling banyak 12 QR per gambar
-    lembar=[];
-    for(let m=0;m<kanvas.length;m+=12){
-      const isiLembar=kanvas.slice(m,m+12),kolom=isiLembar.length<=4?2:3,s=700,t=790,c=Object.assign(document.createElement('canvas'),{width:kolom*t,height:Math.ceil(isiLembar.length/kolom)*(t+60)}),x=c.getContext('2d');
-      x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.fillStyle='#000';x.font='bold 40px sans-serif';x.textAlign='center';x.imageSmoothingEnabled=false;
-      isiLembar.forEach((k,i)=>{const X=(i%kolom)*t,Y=Math.floor(i/kolom)*(t+60);x.drawImage(k,X+(t-s)/2,Y+45,s,s);x.fillText(`Bagian ${m+i+1} dari ${kanvas.length}`,X+t/2,Y+t+20)});
-      lembar.push(c.toDataURL('image/png'));
-    }
-  }
+  daftar=kanvas.map(c=>c.toDataURL('image/png'));ke=0;
+  await simpanZip();
   tampil();
 }catch(e){alert(e.message||'QR gagal dibuat.')}};
-$('unduh').onclick=async()=>{for(const [i,href] of lembar.entries()){const a=Object.assign(document.createElement('a'),{href,download:lembar.length>1?`qr-kecilin-${i+1}.png`:'qr-kecilin.png'});document.body.append(a);a.click();a.remove();await new Promise(ok=>setTimeout(ok,600))}};
+// ---- ZIP tanpa kompresi (PNG sudah padat) ----
+const TABEL=Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?0xedb88320^(n>>>1):n>>>1;return n>>>0});
+const crc=a=>{let c=~0;for(const b of a)c=TABEL[(c^b)&255]^(c>>>8);return ~c>>>0};
+function buatZip(isi){
+  const bagian=[],pusat=[];let o=0;
+  const kepala=(n,pasang)=>{const v=new DataView(new ArrayBuffer(n));pasang((p,x)=>v.setUint16(p,x,true),(p,x)=>v.setUint32(p,x,true));return new Uint8Array(v.buffer)};
+  for(const [nama,data] of isi){
+    const nm=new TextEncoder().encode(nama),c=crc(data),n=data.length;
+    const lokal=kepala(30,(d,e)=>{e(0,0x04034b50);d(4,20);e(14,c);e(18,n);e(22,n);d(26,nm.length)});
+    pusat.push(kepala(46,(d,e)=>{e(0,0x02014b50);d(4,20);d(6,20);e(16,c);e(20,n);e(24,n);d(28,nm.length);e(42,o)}),nm);
+    bagian.push(lokal,nm,data);o+=30+nm.length+n;
+  }
+  const besar=pusat.reduce((t,a)=>t+a.length,0);
+  return new Blob([...bagian,...pusat,kepala(22,(d,e)=>{e(0,0x06054b50);d(8,isi.length);d(10,isi.length);e(12,besar);e(16,o)})],{type:'application/zip'});
+}
+const byteDari=u=>Uint8Array.from(atob(u.split(',')[1]),c=>c.charCodeAt(0));
+function simpanFile(blob,nama){const href=URL.createObjectURL(blob),a=Object.assign(document.createElement('a'),{href,download:nama});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(href),30000)}
+// ---- riwayat: hanya ZIP yang disimpan ----
+const db=new Promise(ok=>{const r=indexedDB.open('kecilin-qr-riwayat',1);r.onupgradeneeded=()=>r.result.createObjectStore('zip',{keyPath:'id'});r.onsuccess=()=>ok(r.result);r.onerror=()=>ok(null)});
+const toko=async(mode,aksi)=>{const d=await db;if(!d)return;return new Promise((ok,gagal)=>{const t=d.transaction('zip',mode),r=aksi(t.objectStore('zip'));t.oncomplete=()=>ok(r.result);t.onerror=t.onabort=()=>gagal(t.error)})};
+async function tampilRiwayat(){
+  const semua=((await toko('readonly',s=>s.getAll()))||[]).reverse();
+  $('riwayat').hidden=!semua.length;
+  $('daftarZip').replaceChildren(...semua.map(z=>{
+    const li=document.createElement('div');li.className='zip';
+    li.append(Object.assign(document.createElement('span'),{textContent:`${z.nama} (${z.jumlah} QR, ${Math.ceil(z.blob.size/1024)} KB)`}));
+    const u=Object.assign(document.createElement('button'),{type:'button',textContent:'Unduh',onclick:()=>{simpanFile(z.blob,z.nama);if(z.id===idKini)diunduh=true}});
+    const h=Object.assign(document.createElement('button'),{type:'button',textContent:'Hapus'});
+    h.onclick=async()=>{if(h.textContent==='Hapus'){h.textContent='Yakin hapus?';return}await toko('readwrite',s=>s.delete(z.id));tampilRiwayat()};
+    li.append(u,h);return li;
+  }));
+}
+let idKini=0,zipKini=null,diunduh=true;
+async function simpanZip(){
+  idKini=Date.now();diunduh=false;
+  const nama=`qr-kecilin-${new Date().toLocaleDateString('sv')}-${String(idKini).slice(-5)}.zip`;
+  zipKini={id:idKini,nama,jumlah:daftar.length,blob:buatZip(daftar.map((u,i)=>[`qr-${String(i+1).padStart(3,'0')}.png`,byteDari(u)]))};
+  try{await toko('readwrite',s=>s.put(zipKini));tampilRiwayat()}catch{alert('Riwayat tidak bisa disimpan (penyimpanan penuh). Unduh sekarang.')}
+}
+function unduhKini(){
+  if(daftar.length>1)simpanFile(zipKini.blob,zipKini.nama);else simpanFile(new Blob([byteDari(daftar[0])],{type:'image/png'}),'qr-kecilin.png');
+  diunduh=true;
+}
+$('unduh').onclick=unduhKini;
+// ---- keluar ----
+window.bolehKeluar=()=>diunduh;
+window.tanyaKeluar=()=>{if(!$('keluar').open)$('keluar').showModal()};
+const pergi=()=>{diunduh=true;daftar=[];zipKini=null;if(parent!==window)parent.history.back();else location.href='./'};
+$('kUnduh').onclick=()=>{unduhKini();$('keluar').close();setTimeout(pergi,800)};
+$('kKeluar').onclick=()=>{$('keluar').close();pergi()};
+$('kBatal').onclick=()=>$('keluar').close();
+addEventListener('beforeunload',e=>{if(!diunduh)e.preventDefault()});
+tampilRiwayat();
 </script></html>

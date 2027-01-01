@@ -6,7 +6,7 @@ body.tampil{display:flex;flex-direction:column;height:100dvh;padding:0;backgroun
 <div class="atas"><b>kecilin</b><a href="./">Buka aplikasi</a></div>
 <main hidden><div class="kartu"><h2 id="judul">Kumpulkan bagian QR</h2><p id="info"></p><progress id="maju" value="0" max="1"></progress><div id="petak"></div></div>
 <div class="kartu"><button type="button" class="main" id="kamera">Pindai dengan kamera</button><video id="video" playsinline muted hidden></video><button type="button" id="henti" hidden>Tutup kamera</button>
-<button type="button" id="unggah">Unggah foto QR</button><input type="file" id="berkas" accept="image/*" multiple hidden><p id="pesan" aria-live="polite">Bisa pilih banyak foto sekaligus.</p></div></main>
+<button type="button" id="unggah">Unggah ZIP atau foto QR</button><input type="file" id="berkas" accept="image/*,.zip,application/zip" multiple hidden><p id="pesan" aria-live="polite">Satu file ZIP, atau banyak foto sekaligus.</p></div></main>
 <script src="vendor/jsQR.js"></script>
 <script>
 const $=id=>document.getElementById(id);
@@ -66,6 +66,23 @@ async function bacaFoto(file){
   }
   return [...semua];
 }
+// isi ZIP: ambil semua gambar di dalamnya
+async function bukaZip(file){
+  const a=new Uint8Array(await file.arrayBuffer()),v=new DataView(a.buffer);
+  let e=a.length-22;while(e>=0&&v.getUint32(e,true)!==0x06054b50)e--;
+  if(e<0)throw new Error('ZIP rusak');
+  const hasil=[];let p=v.getUint32(e+16,true);
+  for(let i=v.getUint16(e+10,true);i>0;i--){
+    const cara=v.getUint16(p+10,true),besar=v.getUint32(p+20,true),nl=v.getUint16(p+28,true),lokal=v.getUint32(p+42,true);
+    const nama=new TextDecoder().decode(a.subarray(p+46,p+46+nl));
+    p+=46+nl+v.getUint16(p+30,true)+v.getUint16(p+32,true);
+    if(!/\.(png|jpe?g|webp|gif|bmp)$/i.test(nama)||nama.startsWith('__MACOSX'))continue;
+    const awal=lokal+30+v.getUint16(lokal+26,true)+v.getUint16(lokal+28,true),data=a.subarray(awal,awal+besar);
+    if(cara===0)hasil.push(new Blob([data]));
+    else if(cara===8)hasil.push(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob());
+  }
+  return hasil;
+}
 function matikan(){clearTimeout(timer);aliran?.getTracks().forEach(t=>t.stop());aliran=null;$('video').hidden=$('henti').hidden=true;$('kamera').hidden=false}
 async function putar(){
   if(!aliran)return;
@@ -83,7 +100,12 @@ $('kamera').onclick=async()=>{try{
 $('henti').onclick=matikan;
 $('unggah').onclick=()=>$('berkas').click();
 $('berkas').onchange=async e=>{
-  const daftar=[...e.target.files];e.target.value='';let cocok=0,gagal=0;
+  const pilihan=[...e.target.files];e.target.value='';let cocok=0,gagal=0;
+  const daftar=[];
+  for(const f of pilihan){
+    if(/\.zip$/i.test(f.name)||f.type.includes('zip')){$('pesan').textContent='Membuka ZIP...';try{daftar.push(...await bukaZip(f))}catch{gagal++}}
+    else daftar.push(f);
+  }
   for(const [i,f] of daftar.entries()){
     $('pesan').textContent=`Membaca foto ${i+1} dari ${daftar.length}...`;
     try{const t=await bacaFoto(f),n=t.filter(terima).length;cocok+=n;if(!n)gagal++}catch{gagal++}
