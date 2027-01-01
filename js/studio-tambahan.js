@@ -339,3 +339,47 @@ setInterval(() => document.querySelectorAll('.studio .bar-lapis .pangkas:not([da
   addEventListener('pointerup', lepas, true);
   addEventListener('pointercancel', lepas, true);
 })();
+
+// 1) Halaman editor tidak bisa dicubit-zoom oleh browser
+for (const jenis of ['touchmove', 'gesturestart']) {
+  addEventListener(jenis, e => { if ((e.touches?.length > 1 || jenis === 'gesturestart') && e.target.closest?.('.studio') && e.cancelable) e.preventDefault(); }, { passive: false, capture: true });
+}
+// 2) Geser di preview: tahan sebentar dulu, baru geser (cubit dua jari tetap langsung)
+(() => {
+  let g = null;
+  const selesai = () => { if (g) { clearTimeout(g.waktu); g.layar.classList.remove('dipegang'); g = null; } };
+  addEventListener('pointerdown', e => {
+    const layar = e.target.closest?.('.studio .layar canvas');
+    if (!layar) return;
+    if (!e.isPrimary) { if (g) { g.siap = true; clearTimeout(g.waktu); } return; }
+    selesai();
+    g = { layar, x: e.clientX, y: e.clientY, siap: false, batal: false };
+    g.waktu = setTimeout(() => { if (g && !g.batal) { g.siap = true; layar.classList.add('dipegang'); navigator.vibrate?.(15); } }, 160);
+  }, true);
+  addEventListener('pointermove', e => {
+    if (!g || e.target !== g.layar || g.siap) return;
+    if (Math.hypot(e.clientX - g.x, e.clientY - g.y) > 14) { g.batal = true; clearTimeout(g.waktu); }
+    e.stopImmediatePropagation();
+  }, true);
+  addEventListener('pointerup', e => { if (e.isPrimary) selesai(); }, true);
+  addEventListener('pointercancel', selesai, true);
+})();
+// 3) Semua menu dan lembar punya tombol tutup yang selalu terlihat
+setInterval(() => document.querySelectorAll('.studio section[data-p]').forEach(s => {
+  if (s.querySelector(':scope>.menu-x')) return;
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'menu-x'; b.textContent = '✕ Tutup';
+  b.onclick = () => s.closest('.studio').classList.remove('buka');
+  s.prepend(b);
+}), 300);
+// mengetuk balok overlay menutup menu yang masih terbuka
+addEventListener('pointerdown', e => e.target.closest?.('.studio .bar-lapis p>span')?.closest('.studio').classList.remove('buka'), true);
+
+// Klik hanya sah di lembar overlay kalau sentuhannya juga dimulai di lembar (cegah klik tembus saat baru muncul)
+(() => {
+  let diLembar = false;
+  addEventListener('pointerdown', e => { diLembar = !!e.target.closest?.('.pangkas'); }, true);
+  addEventListener('click', e => {
+    if (e.isTrusted && e.detail && !diLembar && e.target.closest?.('.studio .pangkas')) { e.preventDefault(); e.stopImmediatePropagation(); }
+  }, true);
+})();
