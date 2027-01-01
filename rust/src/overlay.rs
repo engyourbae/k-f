@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use wasm_bindgen::JsValue;
 
 #[derive(Default, Clone)]
-pub struct Atur { pub gaya: [String; 6], pub potong: [f64; 4], pub krom: String, pub tol: f64, pub titik: Vec<[f64; 4]> }
+pub struct Atur { pub gaya: [String; 7], pub potong: [f64; 4], pub krom: String, pub tol: f64, pub titik: Vec<[f64; 4]> }
 thread_local!(static PANGKAS: RefCell<Option<JsValue>> = Default::default());
 thread_local!(static KECIL: RefCell<Option<JsValue>> = Default::default());
 
@@ -25,8 +25,8 @@ fn urai(f: &JsValue) -> Atur {
     let tol = b.next().and_then(|v| v.parse().ok()).unwrap_or(90.0);
     let mut potong = [0.0; 4];
     for t in s.split(';') { if let Some(r) = t.strip_prefix("c:") { for (i, n) in r.split(',').take(4).enumerate() { potong[i] = n.parse().unwrap_or(0.0); } } }
-    let mut gaya: [String; 6] = Default::default();
-    for t in s.split(';') { if let Some(r) = t.strip_prefix("a:") { for (i, n) in r.split(',').take(6).enumerate() { gaya[i] = n.into(); } } }
+    let mut gaya: [String; 7] = Default::default();
+    for t in s.split(';') { if let Some(r) = t.strip_prefix("a:") { for (i, n) in r.split(',').take(7).enumerate() { gaya[i] = n.into(); } } }
     let titik = b.filter(|t| !t.starts_with("c:") && !t.starts_with("a:")).filter_map(|t| {
         let v: Vec<f64> = t.split(',').filter_map(|n| n.parse().ok()).collect();
         v.try_into().ok()
@@ -77,6 +77,7 @@ fn pasang(x: &JsValue, src: &JsValue, a: &Atur, w: f64, h: f64, (mut px, mut py,
             _ => {}
         }
     }
+    putar += a.gaya[6].parse::<f64>().unwrap_or(0.0).to_radians();
     match a.gaya[1].as_str() {
         "denyut" => s *= 1.0 + 0.08 * (lokal * 6.0).sin(),
         "goyang" => putar += 0.14 * (lokal * 9.0).sin(),

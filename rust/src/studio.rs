@@ -338,6 +338,14 @@ impl St {
             let css = format!("left:calc(50% + {:.1}px);width:{:.1}px", (l.di - self.t) * pps(), l.k.len() * pps());
             if str_(&get(&sp, "dataset"), "css") != css { set(&get(&sp, "style"), "cssText", css.as_str()); set(&get(&sp, "dataset"), "css", css.as_str()); }
         }
+        for e in semua(&wadah, "[data-gy]") {
+            if e == get(&global("document"), "activeElement") { continue; }
+            let d = get(&e, "dataset");
+            let (n, k) = (str_(&d, "n").parse::<usize>().unwrap_or(0), str_(&d, "gy"));
+            let Some(l) = self.lapis.get(n) else { continue };
+            let v = match k.as_str() { "x" => l.x.to_string(), "y" => l.y.to_string(), _ => crate::overlay::baca(&l.k.file).gaya[k.parse::<usize>().unwrap_or(0).min(6)].clone() };
+            if !v.is_empty() && str_(&e, "value") != v { set(&e, "value", v.as_str()); }
+        }
         for e in semua(&wadah, ".sisi") {
             let d = get(&e, "dataset");
             let (n, k): (usize, usize) = (str_(&d, "n").parse().unwrap_or(0), str_(&d, "s").parse().unwrap_or(0));
@@ -1679,7 +1687,7 @@ fn pasang_balok(s: &S, panel: &JsValue) {
             crate::overlay::simpan(&l.k.file, &a);
         })]);
     }
-    for jenis in ["ov-turun", "ov-seret", "ov-lepas", "ov-pilih"] {
+    for jenis in ["ov-turun", "ov-seret", "ov-geser", "ov-lepas", "ov-pilih"] {
         let y = s.clone();
         let p = panel.clone();
         call(panel, "addEventListener", &[jenis.into(), cb(move |_| {
@@ -1708,6 +1716,10 @@ fn pasang_balok(s: &S, panel: &JsValue) {
                 SERET.with(|c| c.set(n));
                 st.lapis[n].x = (px - ox).clamp(0.0, 100.0);
                 st.lapis[n].y = (py - oy).clamp(0.0, 100.0);
+            } else if jenis == "ov-geser" {
+                SERET.with(|c| c.set(n));
+                st.lapis[n].x = (st.lapis[n].x + angka_d("dx")).clamp(0.0, 100.0);
+                st.lapis[n].y = (st.lapis[n].y + angka_d("dy")).clamp(0.0, 100.0);
             } else if jenis == "ov-pilih" {
                 crate::balok::PILIH.with(|c| c.set((3, n, 0.0)));
             } else {
@@ -1731,9 +1743,27 @@ fn pasang_balok(s: &S, panel: &JsValue) {
         let k = str_(&d, "gy");
         if k.is_empty() { return; }
         let Ok(st) = y.try_borrow() else { return };
-        let Some(l) = st.lapis.get(str_(&d, "n").parse().unwrap_or(usize::MAX)) else { return };
+        let n: usize = str_(&d, "n").parse().unwrap_or(usize::MAX);
+        if k == "x" || k == "y" {
+            drop(st);
+            let Ok(mut st) = y.try_borrow_mut() else { return };
+            let v: f64 = str_(&t, "value").parse().unwrap_or(50.0);
+            let t_kini = st.t;
+            let Some(l) = st.lapis.get_mut(n) else { return };
+            if k == "x" { l.x = v; } else { l.y = v; }
+            let mut a = crate::overlay::baca(&l.k.file);
+            if !a.titik.is_empty() {
+                let lokal = t_kini - l.di + l.k.mulai;
+                a.titik.retain(|p| (p[0] - lokal).abs() > 0.3);
+                a.titik.push([lokal, l.x, l.y, l.skala]);
+                a.titik.sort_by(|a, b| a[0].total_cmp(&b[0]));
+                crate::overlay::simpan(&l.k.file, &a);
+            }
+            return;
+        }
+        let Some(l) = st.lapis.get(n) else { return };
         let mut a = crate::overlay::baca(&l.k.file);
-        a.gaya[k.parse::<usize>().unwrap_or(0).min(5)] = str_(&t, "value");
+        a.gaya[k.parse::<usize>().unwrap_or(0).min(6)] = str_(&t, "value");
         crate::overlay::simpan(&l.k.file, &a);
     }), true.into()]);
     // seret balok overlay yang terpilih untuk memindah waktunya

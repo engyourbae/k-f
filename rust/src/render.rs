@@ -38,7 +38,9 @@ pub fn zoom_di(kunci: &[Kunci], dasar: (f64, f64, f64), s: f64) -> (f64, f64, f6
 }
 pub fn perbesar(x: &JsValue, src: &JsValue, w: f64, h: f64, (z, px, py): (f64, f64, f64)) {
     kotak_hitam(x, 0.0, w, h);
-    gambar(x, src, (w - w * z) * px, (h - h * z) * py, w * z, h * z);
+    // geser bisa di zoom berapa pun, termasuk 1x (sama persis dengan rumus lama saat zoom >= 2x atau posisi tengah)
+    let k = (z - 1.0).abs().max(1.0);
+    gambar(x, src, (w - w * z) / 2.0 + (0.5 - px) * w * k, (h - h * z) / 2.0 + (0.5 - py) * h * k, w * z, h * z);
 }
 
 pub struct Teks { pub isi: String, pub gaya: String, pub font: String, pub warna: String, pub ukuran: f64, pub posisi: f64, pub mulai: f64, pub selesai: f64, pub animasi: String, pub keluar_anim: String, pub loop_anim: String, pub x: f64 }
