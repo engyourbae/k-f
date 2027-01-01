@@ -218,8 +218,9 @@ window.kecilinGerak = panel => {
     potongan.forEach((p, i) => {
       const s = wadah.children[i];
       s.dataset.i = i;
-      s.textContent = p.file.name;
-      s.style.cssText = `left:calc(50% + ${(p.mulai - waktu()) * pps()}px);width:${Math.max(6, p.pan * pps() - 2)}px;top:${baris.indexOf(p.baris) * 32}px`;
+      if (s.textContent !== p.file.name) s.textContent = p.file.name;
+      const css = `left:calc(50% + ${(p.mulai - waktu()) * pps()}px);width:${Math.max(6, p.pan * pps() - 2)}px;top:${baris.indexOf(p.baris) * 32}px`;
+      if (s.dataset.css !== css) { s.style.cssText = css; s.dataset.css = css; }
       s.classList.toggle('terpilih', p === pilih);
     });
   }
@@ -278,13 +279,33 @@ setInterval(() => {
   if (bar && tl && tl.nextElementSibling !== bar) tl.after(bar);
 }, 500);
 
-// Di bawah alat pangkas overlay: tombol menuju menu ukuran, kroma, dan titik kunci
-setInterval(() => document.querySelectorAll('.studio .bar-lapis .pangkas:not(:has(.menu-ov))').forEach(p => {
-  const b = document.createElement('button');
-  b.type = 'button'; b.className = 'menu-ov'; b.textContent = 'Ukuran & efek';
-  b.onclick = () => [...p.closest('.studio').querySelectorAll('.alat-edit button')].find(x => x.textContent.trim() === 'Overlay')?.click();
-  p.append(b);
-}), 300);
+// Lembar pengaturan overlay yang melayang di bawah layar
+setInterval(() => document.querySelectorAll('.studio .bar-lapis .pangkas:not([data-lengkap])').forEach(p => {
+  p.dataset.lengkap = '1';
+  const panel = p.closest('.studio'), baris = p.parentElement, n = baris.querySelector('p>span').dataset.n;
+  const buat = (tag, isi) => Object.assign(document.createElement(tag), isi);
+  const tutup = buat('button', { type: 'button', className: 'ov-x', textContent: '✕ Tutup', onclick: () => panel.classList.remove('pangkas-buka') });
+  p.prepend(tutup);
+  const besar = baris.querySelector('.lapis-besar');
+  if (besar) { const l = buat('label', { textContent: 'Ukuran' }); l.append(besar); p.append(l); }
+  const pilih = (nama, gy, daftar) => {
+    const l = buat('label', { textContent: nama }), s = buat('select');
+    s.dataset.gy = gy; s.dataset.n = n;
+    daftar.forEach(([v, t]) => s.append(buat('option', { value: v, textContent: t })));
+    s.addEventListener('change', () => panel.dispatchEvent(new Event('focusout'))); // catat ke undo
+    l.append(s); p.append(l);
+  };
+  const gerak = [['', 'Tanpa'], ['pudar', 'Pudar'], ['zoom', 'Zoom'], ['kiri', 'Geser kiri'], ['bawah', 'Geser bawah'], ['putar', 'Putar']];
+  pilih('Masuk', 0, gerak);
+  pilih('Selama tampil', 1, [['', 'Diam'], ['denyut', 'Denyut'], ['goyang', 'Goyang'], ['melayang', 'Melayang'], ['putar', 'Berputar']]);
+  pilih('Keluar', 2, gerak);
+  for (const [nama, gy, attr] of [['Garis tepi', 3, { type: 'range', min: 0, max: 40, value: 0 }], ['Warna tepi', 4, { type: 'color', value: '#ffffff' }]]) {
+    const l = buat('label', { textContent: nama }), i = buat('input', attr);
+    i.dataset.gy = gy; i.dataset.n = n; l.append(i); p.append(l);
+  }
+  const kunci = buat('button', { type: 'button', textContent: '◇ Titik kunci' }); kunci.dataset.a = 'kunci'; p.append(kunci);
+  p.append(buat('button', { type: 'button', textContent: 'Kroma key', onclick: () => { panel.classList.remove('pangkas-buka'); [...panel.querySelectorAll('.alat-edit button')].find(x => x.textContent.trim() === 'Overlay')?.click(); } }));
+}), 200);
 
 // Cubit di atas overlay (pada preview): ubah ukurannya sesuka hati
 (() => {
