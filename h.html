@@ -1,0 +1,13 @@
+<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Isi QR - Kecilin</title>
+<style>html,body{height:100%;margin:0;font:15px system-ui,sans-serif}body{display:flex;flex-direction:column;background:#fff}header{display:flex;justify-content:space-between;gap:10px;padding:8px 12px;background:#222;color:#fff;font-size:13px}header a{color:#7fe3f5}iframe{flex:1;border:0;width:100%}img{max-width:100%;margin:auto}</style>
+<header><span>Isi dari kode QR, dibuat oleh pengguna</span><a href="./">Buka Kecilin</a></header>
+<script>
+(async()=>{
+  const q=new URLSearchParams(location.hash.slice(1)),dari=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+  if(q.get('i')){const img=new Image();img.src=URL.createObjectURL(new Blob([dari(q.get('i'))],{type:'image/webp'}));img.style.width='min(100%,640px)';document.body.append(img);return}
+  if(!q.get('h'))return;
+  const isi=await new Response(new Blob([dari(q.get('h'))]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+  // dikurung: skrip jalan, tapi tidak bisa membaca data aplikasi
+  const f=document.createElement('iframe');f.sandbox='allow-scripts allow-forms allow-modals allow-popups';f.srcdoc=isi;document.body.append(f);
+})();
+</script></html>
