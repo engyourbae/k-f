@@ -459,7 +459,10 @@ addEventListener('click', e => {
   for (const jenis of ['touchstart', 'touchmove', 'contextmenu']) addEventListener(jenis, e => { if (e.target.closest?.('.studio .layar canvas') && e.cancelable) e.preventDefault(); }, { passive: false, capture: true });
 })();
 
-addEventListener('popstate', () => { document.getElementById('lapis-qr')?.remove(); document.documentElement.style.overflow = ''; });
+addEventListener('popstate', () => {
+  const w = document.getElementById('lapis-qr')?.contentWindow;
+  if (w?.bolehKeluar && !w.bolehKeluar()) { history.pushState({ qr: 1 }, ''); w.tanyaKeluar(); return; } // QR belum diunduh
+  document.getElementById('lapis-qr')?.remove(); document.documentElement.style.overflow = ''; });
 
 // Slider putar video di menu Zoom
 setInterval(() => document.querySelectorAll('.studio section[data-p=zoom]:not([data-putar])').forEach(x => {
