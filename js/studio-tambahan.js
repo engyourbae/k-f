@@ -10,34 +10,6 @@ window.kecilinGerak = panel => {
     awal = p.length ? { mx: p[1] ? (p[0].x+p[1].x)/2 : 0, my: p[1] ? (p[0].y+p[1].y)/2 : 0, x: p[0].x, y: p[0].y, d: p[1] ? Math.hypot(p[0].x-p[1].x, p[0].y-p[1].y) : 0, z: +el('.zoom')?.value || 1, zx: +el('.zx')?.value || 0, zy: +el('.zy')?.value || 0 } : null;
   };
   layar.style.touchAction = 'none';
-  layar.addEventListener('pointerdown', e => { if (layar.dataset.ov) return; jari.set(e.pointerId, { x: e.clientX, y: e.clientY }); layar.setPointerCapture(e.pointerId); catat(); });
-  layar.addEventListener('pointermove', e => {
-    if (!jari.has(e.pointerId) || !awal) return;
-    jari.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    const p = [...jari.values()];
-    if (p[1] && awal.d) {
-      // dua jari: cubit untuk zoom, sekaligus geser kiri/kanan/atas/bawah
-      atur('.zoom', Math.min(4, Math.max(.5, awal.z * Math.hypot(p[0].x-p[1].x, p[0].y-p[1].y) / awal.d)));
-      const r = layar.getBoundingClientRect();
-      atur('.zx', awal.zx - ((p[0].x+p[1].x)/2 - awal.mx) / r.width * 100);
-      atur('.zy', awal.zy - ((p[0].y+p[1].y)/2 - awal.my) / r.height * 100);
-    }
-    else if (!p[1] && panel.classList.contains('gerak')) {
-      const r = layar.getBoundingClientRect();
-      atur('.zx', awal.zx - (e.clientX - awal.x) / r.width * 100);
-      atur('.zy', awal.zy - (e.clientY - awal.y) / r.height * 100);
-    }
-  });
-  const lepas = e => {
-    if (!jari.delete(e.pointerId)) return;
-    catat();
-    if (jari.size) return;
-    if (ubah) el('.zoom')?.dispatchEvent(new Event('change', { bubbles: true }));
-    if (panel.classList.contains('gerak-ov')) el('[data-a=ov-simpan]')?.click();
-    ubah = false;
-  };
-  layar.addEventListener('pointerup', lepas);
-  layar.addEventListener('pointercancel', lepas);
 };
 
 // Roda warna untuk semua input warna
@@ -305,7 +277,7 @@ setInterval(() => document.querySelectorAll('.studio .bar-lapis .pangkas:not([da
   pilih('Masuk', 0, gerak);
   pilih('Selama tampil', 1, [['', 'Diam'], ['denyut', 'Denyut'], ['goyang', 'Goyang'], ['melayang', 'Melayang'], ['putar', 'Berputar']]);
   pilih('Keluar', 2, gerak);
-  for (const [nama, gy, attr] of [['Sudut lengkung', 5, { type: 'range', min: 0, max: 100, value: 0 }], ['Garis tepi', 3, { type: 'range', min: 0, max: 40, value: 0 }], ['Warna tepi', 4, { type: 'color', value: '#ffffff' }]]) {
+  for (const [nama, gy, attr] of [['Kiri ↔ kanan', 'x', { type: 'range', min: 0, max: 100, step: 0.5, value: 50 }], ['Atas ↕ bawah', 'y', { type: 'range', min: 0, max: 100, step: 0.5, value: 50 }], ['Putar (°)', 6, { type: 'range', min: -360, max: 360, step: 1, value: 0 }], ['Sudut lengkung', 5, { type: 'range', min: 0, max: 100, value: 0 }], ['Garis tepi', 3, { type: 'range', min: 0, max: 40, value: 0 }], ['Warna tepi', 4, { type: 'color', value: '#ffffff' }]]) {
     const l = buat('label', { textContent: nama }), i = buat('input', attr);
     i.dataset.gy = gy; i.dataset.n = n; l.append(i); p.append(l);
   }
@@ -313,63 +285,11 @@ setInterval(() => document.querySelectorAll('.studio .bar-lapis .pangkas:not([da
   p.append(buat('button', { type: 'button', textContent: 'Kroma key', onclick: () => { panel.classList.remove('pangkas-buka'); [...panel.querySelectorAll('.alat-edit button')].find(x => x.textContent.trim() === 'Overlay')?.click(); } }));
 }), 200);
 
-// Cubit di atas overlay (pada preview): ubah ukurannya sesuka hati
-(() => {
-  const jari = new Map();
-  let awal = null;
-  const jarak = () => { const [a, b] = [...jari.values()]; return Math.hypot(a.x - b.x, a.y - b.y) || 1; };
-  addEventListener('pointerdown', e => {
-    const layar = e.target.closest?.('.studio .layar canvas');
-    if (!layar) return;
-    if (e.isPrimary) jari.clear();
-    jari.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (jari.size !== 2) return;
-    requestAnimationFrame(() => {
-      const n = layar.dataset.ov;
-      const input = n && layar.closest('.studio').querySelector(`.lapis-besar[data-n="${n}"]`);
-      if (input && jari.size === 2) { layar.dataset.cubit = '1'; awal = { layar, input, d: jarak(), s: +input.value }; }
-    });
-  }, true);
-  addEventListener('pointermove', e => {
-    if (!jari.has(e.pointerId)) return;
-    jari.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (!awal || jari.size < 2) return;
-    awal.input.value = awal.s * jarak() / awal.d;
-    awal.input.dispatchEvent(new Event('input', { bubbles: true }));
-  }, true);
-  const lepas = e => {
-    jari.delete(e.pointerId);
-    if (jari.size) return;
-    if (awal) { awal.layar.dataset.cubit = ''; awal.input.dispatchEvent(new Event('change', { bubbles: true })); awal = null; }
-  };
-  addEventListener('pointerup', lepas, true);
-  addEventListener('pointercancel', lepas, true);
-})();
 
 // 1) Halaman editor tidak bisa dicubit-zoom oleh browser
 for (const jenis of ['touchmove', 'gesturestart']) {
   addEventListener(jenis, e => { if ((e.touches?.length > 1 || jenis === 'gesturestart') && e.target.closest?.('.studio') && e.cancelable) e.preventDefault(); }, { passive: false, capture: true });
 }
-// 2) Geser di preview: tahan sebentar dulu, baru geser (cubit dua jari tetap langsung)
-(() => {
-  let g = null;
-  const selesai = () => { if (g) { clearTimeout(g.waktu); g.layar.classList.remove('dipegang'); g = null; } };
-  addEventListener('pointerdown', e => {
-    const layar = e.target.closest?.('.studio .layar canvas');
-    if (!layar) return;
-    if (!e.isPrimary) { if (g) { g.siap = true; clearTimeout(g.waktu); } return; }
-    selesai();
-    g = { layar, x: e.clientX, y: e.clientY, siap: false, batal: false };
-    g.waktu = setTimeout(() => { if (g && !g.batal) { g.siap = true; layar.classList.add('dipegang'); navigator.vibrate?.(15); } }, 160);
-  }, true);
-  addEventListener('pointermove', e => {
-    if (!g || e.target !== g.layar || g.siap) return;
-    if (Math.hypot(e.clientX - g.x, e.clientY - g.y) > 14) { g.batal = true; clearTimeout(g.waktu); }
-    e.stopImmediatePropagation();
-  }, true);
-  addEventListener('pointerup', e => { if (e.isPrimary) selesai(); }, true);
-  addEventListener('pointercancel', selesai, true);
-})();
 // 3) Semua menu dan lembar punya tombol tutup yang selalu terlihat
 setInterval(() => document.querySelectorAll('.studio section[data-p]').forEach(s => {
   if (s.querySelector(':scope>.menu-x')) return;
@@ -390,52 +310,6 @@ addEventListener('pointerdown', e => e.target.closest?.('.studio .bar-lapis p>sp
   }, true);
 })();
 
-// Overlay di layar: ketuk untuk memilih baloknya, tahan lalu geser
-(() => {
-  const jari = new Map();
-  let ov = null, antre = 0;
-  const kirim = (panel, jenis, e, layar) => {
-    if (e) { const r = layar.getBoundingClientRect(); panel.dataset.px = (e.clientX - r.left) / r.width * 100; panel.dataset.py = (e.clientY - r.top) / r.height * 100; }
-    panel.dispatchEvent(new Event(jenis));
-  };
-  addEventListener('pointerdown', e => {
-    const layar = e.target.closest?.('.studio .layar canvas');
-    if (!layar) return;
-    if (e.isPrimary) { jari.clear(); ov = null; }
-    jari.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    const panel = layar.closest('.studio');
-    if (e.isPrimary) {
-      layar.dataset.ov = '';
-      kirim(panel, 'ov-turun', e, layar);
-      if (panel.dataset.kena) { ov = { panel, layar, x: e.clientX, y: e.clientY, gerak: false, id: e.pointerId }; layar.dataset.ov = panel.dataset.kena; }
-    }
-    if (ov) { e.stopImmediatePropagation(); try { layar.setPointerCapture(e.pointerId); } catch {} }
-  }, true);
-  addEventListener('pointermove', e => {
-    if (!jari.has(e.pointerId)) return;
-    jari.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (!ov) return;
-    e.stopImmediatePropagation();
-    if (jari.size > 1 || e.pointerId !== ov.id) return;
-    if (!ov.gerak && Math.hypot(e.clientX - ov.x, e.clientY - ov.y) < 4) return;
-    ov.gerak = true; ov.terakhir = { clientX: e.clientX, clientY: e.clientY };
-    antre ||= requestAnimationFrame(() => { antre = 0; if (ov?.terakhir) kirim(ov.panel, 'ov-seret', ov.terakhir, ov.layar); });
-  }, true);
-  const lepas = e => {
-    if (!jari.delete(e.pointerId)) return;
-    if (ov && e.pointerId === ov.id) {
-      const { panel, layar } = ov;
-      if (ov.gerak) { kirim(panel, 'ov-seret', ov.terakhir, layar); kirim(panel, 'ov-lepas'); panel.dispatchEvent(new Event('focusout')); }
-      else if (e.type === 'pointerup' && Math.hypot(e.clientX - ov.x, e.clientY - ov.y) < 10) {
-        kirim(panel, 'ov-pilih');
-        panel.querySelector(`.bar-lapis p>span[data-n="${panel.dataset.kena}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth', inline: 'nearest' });
-      }
-      ov = null;
-    }
-  };
-  addEventListener('pointerup', lepas, true);
-  addEventListener('pointercancel', lepas, true);
-})();
 
 // Gambar klip mengikuti waktunya (bukan satu gambar awal yang bisa hitam)
 (() => {
@@ -481,3 +355,90 @@ addEventListener('click', e => {
   const t = e.target.closest?.('button,a,li');
   if (t && t.textContent.trim() === 'Buat kode QR' && !t.closest('.studio')) { e.preventDefault(); e.stopImmediatePropagation(); location.href = 'qr.html'; }
 }, true);
+
+// Satu-satunya pengendali sentuhan di preview, supaya tidak ada yang berebut.
+// 1 jari: geser overlay yang disentuh (atau video bila titik kunci ON). 2 jari: ubah ukuran sekaligus geser overlay / video.
+(() => {
+  const jari = new Map();
+  let s = null, antre = 0;
+  const nilai = (panel, k) => +panel.querySelector(k).value;
+  const atur = (panel, k, v) => { const i = panel.querySelector(k); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); };
+  const persen = (layar, x, y) => { const r = layar.getBoundingClientRect(); return [(x - r.left) / r.width * 100, (y - r.top) / r.height * 100]; };
+  const duaTitik = () => { const [a, b] = [...jari.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)) }; };
+  function mulaiDua() {
+    const { panel, layar } = s, m = duaTitik(), n = panel.dataset.kena;
+    const ukuran = n ? panel.querySelector(`.lapis-besar[data-n="${n}"]`) : null;
+    s.dua = { ...m, ukuran, s0: ukuran ? +ukuran.value : 0, z: nilai(panel, '.zoom'), zx: nilai(panel, '.zx'), zy: nilai(panel, '.zy') };
+  }
+  function jalankan() {
+    antre = 0;
+    if (!s) return;
+    const { panel, layar } = s, r = layar.getBoundingClientRect();
+    if (s.dua && jari.size > 1) {
+      const m = duaTitik(), d = s.dua;
+      if (panel.dataset.kena) {
+        if (d.ukuran) { d.ukuran.value = d.s0 * m.d / d.d; d.ukuran.dispatchEvent(new Event('input', { bubbles: true })); }
+        panel.dataset.dx = (m.x - d.x) / r.width * 100; panel.dataset.dy = (m.y - d.y) / r.height * 100;
+        panel.dispatchEvent(new Event('ov-geser'));
+        d.x = m.x; d.y = m.y;
+      } else {
+        const z = Math.min(4, Math.max(.5, d.z * m.d / d.d)), k = Math.max(1, Math.abs(z - 1));
+        atur(panel, '.zoom', z);
+        atur(panel, '.zx', d.zx - (m.x - d.x) / r.width / k * 100);
+        atur(panel, '.zy', d.zy - (m.y - d.y) / r.height / k * 100);
+        s.ubah = true;
+      }
+      return;
+    }
+    const p = jari.get(s.id);
+    if (!p || s.dua) return;
+    if (panel.dataset.kena) { [panel.dataset.px, panel.dataset.py] = persen(layar, p.x, p.y); panel.dispatchEvent(new Event('ov-seret')); }
+    else if (panel.classList.contains('gerak')) {
+      const k = Math.max(1, Math.abs(s.z - 1));
+      atur(panel, '.zx', s.zx - (p.x - s.x) / r.width / k * 100);
+      atur(panel, '.zy', s.zy - (p.y - s.y) / r.height / k * 100);
+      s.ubah = true;
+    }
+  }
+  addEventListener('pointerdown', e => {
+    const layar = e.target.closest?.('.studio .layar canvas');
+    if (!layar) return;
+    const panel = layar.closest('.studio');
+    if (e.isPrimary) { jari.clear(); s = null; }
+    jari.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    try { layar.setPointerCapture(e.pointerId); } catch {}
+    if (e.isPrimary) {
+      [panel.dataset.px, panel.dataset.py] = persen(layar, e.clientX, e.clientY);
+      panel.dispatchEvent(new Event('ov-turun'));
+      s = { panel, layar, id: e.pointerId, x: e.clientX, y: e.clientY, gerak: false, z: nilai(panel, '.zoom'), zx: nilai(panel, '.zx'), zy: nilai(panel, '.zy') };
+      if (panel.dataset.kena) e.stopImmediatePropagation(); // selain overlay, teks tetap ditangani editor
+    } else if (s) {
+      e.stopImmediatePropagation();
+      if (jari.size === 2) { s.gerak = true; mulaiDua(); }
+    }
+  }, true);
+  addEventListener('pointermove', e => {
+    if (!s || !jari.has(e.pointerId)) return;
+    jari.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (!s.dua && !s.gerak && Math.hypot(e.clientX - s.x, e.clientY - s.y) < 3) return;
+    s.gerak = true;
+    if (s.panel.dataset.kena || s.dua || s.panel.classList.contains('gerak')) e.stopImmediatePropagation();
+    antre ||= requestAnimationFrame(jalankan);
+  }, true);
+  const lepas = e => {
+    if (!jari.delete(e.pointerId) || !s) return;
+    if (jari.size) return;
+    const { panel, gerak, ubah } = s;
+    if (antre) { cancelAnimationFrame(antre); antre = 0; }
+    if (panel.dataset.kena) {
+      if (gerak) { panel.dispatchEvent(new Event('ov-lepas')); panel.dispatchEvent(new Event('focusout')); }
+      else if (e.type === 'pointerup') { panel.dispatchEvent(new Event('ov-pilih')); panel.querySelector(`.bar-lapis p>span[data-n="${panel.dataset.kena}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+    }
+    if (ubah) { panel.querySelector('.zoom').dispatchEvent(new Event('change', { bubbles: true })); if (panel.classList.contains('gerak-ov')) panel.querySelector('[data-a=ov-simpan]')?.click(); }
+    s = null;
+  };
+  addEventListener('pointerup', lepas, true);
+  addEventListener('pointercancel', lepas, true);
+  // browser tidak boleh mengambil alih sentuhan di preview (gulir, tahan lama, cubit)
+  for (const jenis of ['touchstart', 'touchmove', 'contextmenu']) addEventListener(jenis, e => { if (e.target.closest?.('.studio .layar canvas') && e.cancelable) e.preventDefault(); }, { passive: false, capture: true });
+})();
