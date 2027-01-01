@@ -241,3 +241,9 @@ body:has(.studio) .hero{display:none}
 #qrhd{width:min(96vw,700px);padding:12px;background:#fff;text-align:center}
 #qrhd img{display:block;width:100%;height:auto;margin:0 auto 10px}
 #qrhd img+img{width:min(100%,420px);image-rendering:pixelated}
+
+/* menu Alat: dua tombol sama lebar */
+.dua{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:stretch}
+.dua>.main{width:100%;height:100%;margin:0;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;text-decoration:none;line-height:1.3}
+.dua>a.main{border:2px solid var(--ink);border-radius:16px;box-shadow:2px 3px 0 var(--ink);font-weight:700;padding:12px}
+.dua{margin-bottom:12px}
