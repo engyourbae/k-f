@@ -47,40 +47,104 @@ function qr(card, {add, status, el, button}){
   save.className = 'main'; save.hidden = true;
   card.append(text, resize, el('p', {textContent:'Pilih bingkai'}), row, go, view, save);
 }
+// ---- pembaca QR: kamera, banyak foto, ZIP, dan QR berbagian ----
+const muatJsQR = () => window.jsQR ? Promise.resolve() : new Promise((ok, gagal) => document.head.append(Object.assign(document.createElement('script'), {src:'vendor/jsQR.js', onload:ok, onerror:gagal})));
+const BAGIAN = /#m=([a-z0-9]+)\.(\d+)\.(\d+)\.([\w-]+)/, HALAMAN = /\/h\.html(#(?:a|h|i|m)=\S+)$/;
+async function bukaZip(file){
+  const a = new Uint8Array(await file.arrayBuffer()), v = new DataView(a.buffer);
+  let e = a.length - 22; while(e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
+  if(e < 0) throw new Error('ZIP rusak');
+  const hasil = []; let p = v.getUint32(e+16, true);
+  for(let i = v.getUint16(e+10, true); i > 0; i--){
+    const cara = v.getUint16(p+10, true), besar = v.getUint32(p+20, true), nl = v.getUint16(p+28, true), lokal = v.getUint32(p+42, true);
+    const nama = new TextDecoder().decode(a.subarray(p+46, p+46+nl));
+    p += 46 + nl + v.getUint16(p+30, true) + v.getUint16(p+32, true);
+    if(!/\.(png|jpe?g|webp|gif|bmp)$/i.test(nama) || nama.startsWith('__MACOSX')) continue;
+    const awal = lokal + 30 + v.getUint16(lokal+26, true) + v.getUint16(lokal+28, true), data = a.subarray(awal, awal+besar);
+    if(cara === 0) hasil.push(new Blob([data]));
+    else if(cara === 8) hasil.push(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob());
+  }
+  return hasil;
+}
+// halaman isi dibuka di atas aplikasi; tombol kembali menutupnya
+function bukaHalaman(hash){
+  const f = Object.assign(document.createElement('iframe'), {id:'lapis-qr', src:'h.html' + hash, allow:'camera'});
+  f.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;z-index:2147483000;background:#fff';
+  history.pushState({qr:1}, ''); document.body.append(f);
+}
+// bagian disimpan di tempat yang sama dengan halaman pengumpul
+function olahBagian(daftar){
+  const pertama = BAGIAN.exec(daftar[0]); let masuk = 0;
+  for(const t of daftar){ const m = BAGIAN.exec(t); if(m && m[1] === pertama[1]){ try{ localStorage.setItem(`qrb:${m[1]}:${+m[2]}`, m[4]); masuk++; }catch{} } }
+  bukaHalaman('#' + daftar[0].split('#')[1]);
+  return masuk;
+}
 function scanqr(card, {status, el, button, onClose}){
   const video = el('video', {playsInline:true, muted:true, hidden:true}), out = area(el, 'hasilqr', 'Hasil scan muncul di sini');
   const c = el('canvas'), x = c.getContext('2d', {willReadFrequently:true});
-  let stream, timer, jsQR;
+  let stream, timer;
   const stop = () => { clearTimeout(timer); stream?.getTracks().forEach(t => t.stop()); stream = null; video.hidden = true; };
   onClose(stop);
-  const read = async (source, w, h) => {
-    jsQR ||= (await import(CDN+'jsqr@1.4.0/+esm')).default;
-    const k = Math.min(1, 1000/Math.max(w,h)); c.width = w*k; c.height = h*k; x.drawImage(source,0,0,c.width,c.height);
-    const found = jsQR(x.getImageData(0,0,c.width,c.height).data, c.width, c.height);
-    if(found){ out.value = found.data; out.oninput(); status.textContent = 'QR terbaca.'; navigator.vibrate?.(80); }
-    return !!found;
+  const detektor = 'BarcodeDetector' in window ? new BarcodeDetector({formats:['qr_code']}) : null;
+  // kembalikan semua isi QR yang ada di satu gambar
+  const baca = async (source, w, h, sx = 0, sy = 0, batas = 2400) => {
+    await muatJsQR();
+    const k = Math.min(1, batas/Math.max(w,h)); c.width = w*k; c.height = h*k; x.drawImage(source, sx, sy, w, h, 0, 0, c.width, c.height);
+    const hasil = new Set();
+    if(detektor) try{ for(const r of await detektor.detect(c)) hasil.add(r.rawValue); }catch{}
+    for(let i = 0; i < 20; i++){
+      const r = window.jsQR(x.getImageData(0,0,c.width,c.height).data, c.width, c.height);
+      if(!r) break;
+      hasil.add(r.data);
+      const p = Object.values(r.location).filter(v => v && 'x' in v), xs = p.map(v => v.x), ys = p.map(v => v.y);
+      x.fillStyle = '#fff'; x.fillRect(Math.min(...xs)-4, Math.min(...ys)-4, Math.max(...xs)-Math.min(...xs)+8, Math.max(...ys)-Math.min(...ys)+8);
+    }
+    return [...hasil].filter(Boolean);
+  };
+  const tampilkan = daftar => {
+    const bagian = daftar.filter(t => BAGIAN.test(t) && HALAMAN.test(t));
+    if(bagian.length){ status.textContent = `${olahBagian(bagian)} bagian QR terbaca.`; return; }
+    if(daftar.length === 1 && HALAMAN.test(daftar[0])){ bukaHalaman(HALAMAN.exec(daftar[0])[1]); status.textContent = 'QR terbaca.'; }
+    else status.textContent = `${daftar.length} QR terbaca.`;
+    out.value = daftar.join('\n'); out.oninput();
+    navigator.vibrate?.(80);
   };
   const loop = async () => {
     if(!stream) return;
-    try{ if(video.videoWidth && await read(video, video.videoWidth, video.videoHeight)) return stop(); }
+    try{ const t = video.videoWidth ? await baca(video, video.videoWidth, video.videoHeight, 0, 0, 1280) : []; if(t.length){ if(!stream) return; stop(); return tampilkan(t); } }
     catch{ status.textContent = 'Mesin scan gagal dimuat. Cek internet.'; return stop(); }
     timer = setTimeout(loop, 250);
   };
   const cam = button('Scan pakai kamera', async () => {
     stop();
     try{
-      const s = await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});
+      const s = await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment', width:{ideal:1920}, height:{ideal:1080}}});
       if(!card.isConnected) return s.getTracks().forEach(t => t.stop());
       stream = s; video.srcObject = s; video.hidden = false; await video.play(); status.textContent = 'Arahkan ke kode QR…'; loop();
     }catch{ status.textContent = 'Kamera tidak bisa dibuka. Izinkan kamera atau upload gambar.'; }
   });
-  const input = el('input', {type:'file', accept:'image/*', hidden:true}), pick = el('label', {className:'btn wide', textContent:'Upload gambar QR'});
+  const input = el('input', {type:'file', accept:'image/*,.zip,application/zip', multiple:true, hidden:true}), pick = el('label', {className:'btn wide', textContent:'Upload ZIP atau foto QR'});
   pick.append(input);
   input.onchange = async () => {
-    const f = input.files[0]; input.value = ''; if(!f) return;
+    const pilihan = [...input.files]; input.value = ''; if(!pilihan.length) return;
     stop();
-    try{ const pic = await createImageBitmap(f); if(!await read(pic, pic.width, pic.height)) status.textContent = 'Tidak ada QR yang terbaca.'; }
-    catch{ status.textContent = 'Gagal membaca gambar.'; }
+    const gambar = [], isi = new Set();
+    for(const f of pilihan){
+      if(/\.zip$/i.test(f.name) || f.type.includes('zip')){ status.textContent = 'Membuka ZIP...'; try{ gambar.push(...await bukaZip(f)); }catch{ status.textContent = 'ZIP tidak bisa dibuka.'; } }
+      else gambar.push(f);
+    }
+    for(const [i, f] of gambar.entries()){
+      status.textContent = `Membaca ${i+1} dari ${gambar.length}...`;
+      try{
+        const pic = await createImageBitmap(f);
+        for(const t of await baca(pic, pic.width, pic.height)) isi.add(t);
+        // lembar berisi banyak QR: baca juga per kotak
+        const kolom = Math.round(pic.width/790), baris = Math.round(pic.height/850);
+        if(kolom >= 2) for(let y = 0; y < baris; y++) for(let k = 0; k < kolom; k++) for(const t of await baca(pic, pic.width/kolom, pic.height/baris, k*pic.width/kolom, y*pic.height/baris)) isi.add(t);
+      }catch{}
+    }
+    if(!card.isConnected) return;
+    if(isi.size) tampilkan([...isi]); else status.textContent = 'Tidak ada QR yang terbaca.';
   };
   const open = button('Buka link', async () => {
     const url = out.value.trim();
