@@ -247,3 +247,10 @@ body:has(.studio) .hero{display:none}
 .dua>.main{width:100%;height:100%;margin:0;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;text-decoration:none;line-height:1.3}
 .dua>a.main{border:2px solid var(--ink);border-radius:16px;box-shadow:2px 3px 0 var(--ink);font-weight:700;padding:12px}
 .dua{margin-bottom:12px}
+
+/* kerangka berkilau saat sesuatu masih dimuat */
+.kerangka{position:fixed;inset:0;z-index:2147483100;background:var(--bg,#fbfaf6);padding:20px 16px;overflow:hidden}
+.kerangka i,.kilau i{display:block;max-width:480px;height:48px;margin:0 auto 14px;border-radius:14px;background:linear-gradient(100deg,#8883 30%,#8881 50%,#8883 70%) 0/300% 100%;animation:kilau 1.1s linear infinite}
+.kerangka i:first-child{height:32px;max-width:220px;margin-left:0}.kerangka i:nth-child(3){height:160px}
+.skel i{opacity:1;background:linear-gradient(100deg,#8883 30%,#8881 50%,#8883 70%) 0/300% 100%;animation:kilau 1.1s linear infinite}
+@keyframes kilau{from{background-position:100% 0}to{background-position:-50% 0}}
